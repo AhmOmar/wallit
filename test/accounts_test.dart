@@ -44,6 +44,23 @@ void main() {
     expect((await repo.getAccountTransactions(bank)).length, 2);
   });
 
+  test('تطبيق التمويل التزام يُخصم من صافي الثروة، وسداد القسط يقلل المستحق', () async {
+    final valu = await repo.addAccount('valU', 'financing', openingBalance: -6000000);
+    final fund = await repo.addAccount('صندوق', 'investment', openingBalance: 4000000);
+    final food = (await repo.getCategories(type: 'expense')).first;
+    final d = DateTime(2026, 5, 1);
+    // شراء بالتقسيط يزيد المستحق، ودفع قسط من النقدي يقلله
+    await repo.addTransaction(type: TxType.expense, amount: 1200000, date: d, accountId: valu, categoryId: food.id);
+    await repo.addTransaction(type: TxType.transfer, amount: 1000000, date: d, accountId: 1, toAccountId: valu);
+
+    final accounts = await repo.getAccounts();
+    expect(accounts.firstWhere((a) => a.id == valu).isLiability, isTrue);
+    expect(accounts.firstWhere((a) => a.id == fund).isLiability, isFalse);
+    final b = await repo.accountBalances();
+    expect(b[valu], -6200000);
+    expect(await repo.netWorth(), -1000000 - 6200000 + 4000000);
+  });
+
   test('التحويل لنفس الحساب مرفوض', () async {
     expect(
       () => repo.addTransaction(type: TxType.transfer, amount: 1000, date: DateTime(2026), accountId: 1, toAccountId: 1),

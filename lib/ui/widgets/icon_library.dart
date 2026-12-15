@@ -30,6 +30,7 @@ const iconGroups = <IconGroup>[
     IconOption('freelance', Icons.laptop_mac, 'عمل حر'),
     IconOption('rent_income', Icons.apartment, 'إيجار عقار'),
     IconOption('debt', Icons.credit_score, 'دين قسط'),
+    IconOption('installments', Icons.event_repeat, 'تطبيق تمويل تقسيط'),
     IconOption('coins', Icons.monetization_on, 'عملات فلوس'),
     IconOption('exchange', Icons.currency_exchange, 'صرف عملة'),
     IconOption('receipt', Icons.receipt_long, 'فاتورة إيصال'),

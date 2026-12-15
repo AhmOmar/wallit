@@ -69,6 +69,13 @@ class AppState extends ChangeNotifier {
 
   int balanceOf(int accountId) => balances[accountId] ?? 0;
   int get totalBalance => balances.values.fold(0, (a, b) => a + b);
+
+  /// إجمالي المستحق على المستخدم لتطبيقات التمويل (رقم موجب). مضمَّن بالسالب في [totalBalance].
+  int get totalOwed => accounts
+      .where((a) => a.isLiability)
+      .map((a) => -balanceOf(a.id))
+      .where((v) => v > 0)
+      .fold(0, (a, b) => a + b);
   Account? accountById(int? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   Category? categoryById(int? id) => id == null ? null : categories.where((c) => c.id == id).firstOrNull;
 
