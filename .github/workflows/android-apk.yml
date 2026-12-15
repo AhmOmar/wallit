@@ -41,6 +41,27 @@ jobs:
           mkdir -p out
           cp build/app/outputs/flutter-apk/app-profile.apk out/WaLLIt-personal.apk
 
+      # مفتاح توقيع ثابت لنسخة البيع المباشر. لازم يفضل نفس المفتاح في كل بناء،
+      # وإلا أندرويد يرفض التحديث وأكواد أجهزة العملاء (ANDROID_ID) تتغير.
+      - name: تجهيز مفتاح التوقيع
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "::warning::مفيش ANDROID_KEYSTORE_BASE64، نسخة البيع المباشر هتتوقّع بمفتاح تجربة مؤقت (متتباعش)."
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+          } > android/key.properties
+
       - name: بناء نسخة البيع المباشر
         env:
           LICENSE_SERVER_URL: ${{ secrets.LICENSE_SERVER_URL }}
