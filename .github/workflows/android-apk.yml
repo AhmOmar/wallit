@@ -9,6 +9,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -55,3 +58,14 @@ jobs:
           name: WaLLIt-apk
           path: out/*.apk
           retention-days: 30
+
+      - name: نشر الـ APK كـ Release (يتحمّل من الموبايل مباشرة)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: WaLLIt build ${{ github.run_number }}
+          make_latest: true
+          body: |
+            - WaLLIt-personal.apk: لموبايلك، كل المميزات مفتوحة.
+            - WaLLIt-direct.apk: نسخة البيع المباشر (تحتاج أسرار LICENSE_SERVER_URL و LICENSE_KEY_N).
+          files: out/*.apk
