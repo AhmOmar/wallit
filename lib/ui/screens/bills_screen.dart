@@ -1,0 +1,168 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/money.dart';
+import '../../data/models.dart';
+import '../../state/app_state.dart';
+import '../widgets/icons.dart';
+
+/// الفواتير والالتزامات: المتأخرة أولاً ثم القادمة خلال 30 يوماً.
+class BillsScreen extends StatelessWidget {
+  const BillsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final today = DateTime.now();
+    final f = DateFormat('d MMM yyyy', 'ar');
+    return Scaffold(
+      appBar: AppBar(title: const Text('الفواتير والالتزامات')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          builder: (_) => const _AddBillSheet(),
+        ),
+        icon: const Icon(Icons.add_alert_outlined),
+        label: const Text('فاتورة جديدة'),
+      ),
+      body: s.openReminders.isEmpty
+          ? const Center(child: Text('لا توجد فواتير مستحقة خلال 30 يوماً'))
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 96),
+              children: [
+                for (final r in s.openReminders)
+                  Builder(builder: (context) {
+                    final late = r.statusOn(today) == ReminderStatus.overdue;
+                    final days = r.daysLate(today);
+                    return Card(
+                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      color: late ? Theme.of(context).colorScheme.errorContainer : null,
+                      child: ListTile(
+                        leading: Icon(late ? Icons.warning_amber_rounded : Icons.event_note_outlined),
+                        title: Text(r.billName),
+                        subtitle: Text(late
+                            ? 'متأخرة $days يوم • كانت مستحقة ${f.format(r.dueDate)}'
+                            : days == 0
+                                ? 'مستحقة اليوم'
+                                : 'تستحق ${f.format(r.dueDate)} (بعد ${-days} يوم)'),
+                        trailing: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(s.fmt(r.amount), style: const TextStyle(fontWeight: FontWeight.bold)),
+                            InkWell(
+                              onTap: () => s.run((repo) => repo.markReminderPaid(r.id)),
+                              child: const Padding(
+                                padding: EdgeInsets.only(top: 4),
+                                child: Text('تم الدفع ✓', style: TextStyle(color: Colors.teal)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+    );
+  }
+}
+
+class _AddBillSheet extends StatefulWidget {
+  const _AddBillSheet();
+
+  @override
+  State<_AddBillSheet> createState() => _AddBillSheetState();
+}
+
+class _AddBillSheetState extends State<_AddBillSheet> {
+  final _name = TextEditingController();
+  final _amount = TextEditingController();
+  String _recurrence = 'monthly';
+  int _remindBefore = 3;
+  DateTime _due = DateTime.now();
+  Category? _category;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(context).viewInsets.bottom + 16),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('فاتورة / التزام جديد', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم (مثال: فاتورة الكهرباء)')),
+            TextField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'المبلغ'),
+            ),
+            DropdownButtonFormField<Category>(
+              initialValue: _category,
+              decoration: const InputDecoration(labelText: 'الفئة'),
+              items: [
+                for (final c in s.categoriesOf('expense'))
+                  DropdownMenuItem(value: c, child: Row(children: [Icon(iconFor(c.icon), size: 18), const SizedBox(width: 8), Text(c.name)])),
+              ],
+              onChanged: (v) => setState(() => _category = v),
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: _recurrence,
+              decoration: const InputDecoration(labelText: 'التكرار'),
+              items: [for (final e in recurrenceNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              onChanged: (v) => setState(() => _recurrence = v!),
+            ),
+            DropdownButtonFormField<int>(
+              initialValue: _remindBefore,
+              decoration: const InputDecoration(labelText: 'التذكير قبل الاستحقاق'),
+              items: [for (final d in [0, 1, 2, 3, 5, 7, 10]) DropdownMenuItem(value: d, child: Text(d == 0 ? 'يوم الاستحقاق' : 'قبل $d يوم'))],
+              onChanged: (v) => setState(() => _remindBefore = v!),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('تاريخ الاستحقاق الأول'),
+              subtitle: Text(DateFormat('d MMMM yyyy', 'ar').format(_due)),
+              trailing: const Icon(Icons.edit_calendar_outlined),
+              onTap: () async {
+                final d = await showDatePicker(
+                    context: context, initialDate: _due, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                if (d != null) setState(() => _due = d);
+              },
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: () async {
+                final amount = Money.parse(_amount.text);
+                if (_name.text.trim().isEmpty || amount == null || amount == 0) return;
+                await s.run((r) => r.addBill(
+                      name: _name.text.trim(),
+                      amount: amount,
+                      firstDueDate: _due,
+                      recurrence: _recurrence,
+                      remindDaysBefore: _remindBefore,
+                      categoryId: _category?.id,
+                      accountId: s.settings.defaultAccountId,
+                    ));
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

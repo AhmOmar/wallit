@@ -1,0 +1,629 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../core/money.dart';
+import '../core/period.dart';
+import 'app_database.dart';
+import 'models.dart';
+
+/// كل عمليات القراءة والكتابة على قاعدة البيانات تمر من هنا،
+/// فلا تتعامل الشاشات مع SQL مباشرة.
+class FinanceRepository {
+  FinanceRepository(this._appDb);
+  final AppDatabase _appDb;
+  AppDatabase get database => _appDb;
+  Database get _db => _appDb.db;
+
+  String _now() => DateTime.now().toIso8601String();
+
+  // ───────────── الإعدادات ─────────────
+  Future<AppSettings> getSettings() async {
+    final rows = await _db.query('settings', where: 'id = 1');
+    return AppSettings.fromMap(rows.first);
+  }
+
+  Future<void> updateSettings({
+    String? currencyCode,
+    String? language,
+    int? monthStartDay,
+    String? themeMode,
+    int? defaultAccountId,
+    bool? onboardingDone,
+    bool? appLock,
+  }) async {
+    final values = <String, Object?>{'updated_at': _now()};
+    if (currencyCode != null) values['currency_code'] = currencyCode;
+    if (language != null) values['language'] = language;
+    if (monthStartDay != null) {
+      if (monthStartDay < 1 || monthStartDay > 31) {
+        throw ArgumentError('month_start_day must be 1..31');
+      }
+      values['month_start_day'] = monthStartDay;
+    }
+    if (themeMode != null) values['theme_mode'] = themeMode;
+    if (defaultAccountId != null) values['default_account_id'] = defaultAccountId;
+    if (onboardingDone != null) values['onboarding_done'] = onboardingDone ? 1 : 0;
+    if (appLock != null) values['app_lock'] = appLock ? 1 : 0;
+    await _db.update('settings', values, where: 'id = 1');
+  }
+
+  // ───────────── الحسابات ─────────────
+  Future<List<Account>> getAccounts() async {
+    final rows = await _db.query('accounts', where: 'is_archived = 0', orderBy: 'sort_order, id');
+    return rows.map(Account.fromMap).toList();
+  }
+
+  Future<int> addAccount(String name, String type, {int openingBalance = 0, String icon = 'cash', int color = 0xFF2E7D32}) =>
+      _db.insert('accounts', {
+        'name': name,
+        'type': type,
+        'opening_balance': openingBalance,
+        'icon': icon,
+        'color': color,
+        'created_at': _now(),
+      });
+
+  /// رصيد الحساب = الرصيد الافتتاحي + الدخل − المصروف ± التحويلات − الادخار.
+  Future<int> accountBalance(int accountId) async {
+    final r = await _db.rawQuery('''
+      SELECT
+        (SELECT opening_balance FROM accounts WHERE id = ?1)
+        + COALESCE((SELECT SUM(CASE
+            WHEN type = 'income' AND account_id = ?1 THEN amount
+            WHEN type IN ('expense','saving') AND account_id = ?1 THEN -amount
+            WHEN type = 'transfer' AND account_id = ?1 THEN -amount
+            WHEN type = 'transfer' AND to_account_id = ?1 THEN amount
+            ELSE 0 END) FROM transactions), 0) AS balance
+    ''', [accountId]);
+    return (r.first['balance'] as int?) ?? 0;
+  }
+
+  Future<void> updateAccount(int id,
+          {required String name, required String type, required int openingBalance, required String icon, required int color}) =>
+      _db.update(
+        'accounts',
+        {'name': name, 'type': type, 'opening_balance': openingBalance, 'icon': icon, 'color': color},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+  /// الأرشفة بدل الحذف حتى تبقى الحركات القديمة سليمة.
+  Future<void> archiveAccount(int id) => _db.transaction((txn) async {
+        await txn.update('accounts', {'is_archived': 1}, where: 'id = ?', whereArgs: [id]);
+        await txn.rawUpdate('UPDATE settings SET default_account_id = NULL WHERE default_account_id = ?', [id]);
+      });
+
+  /// أرصدة كل الحسابات النشطة في استعلام واحد.
+  Future<Map<int, int>> accountBalances() async {
+    final rows = await _db.rawQuery('''
+      SELECT a.id,
+        a.opening_balance + COALESCE((SELECT SUM(CASE
+            WHEN t.type = 'income' AND t.account_id = a.id THEN t.amount
+            WHEN t.type IN ('expense','saving') AND t.account_id = a.id THEN -t.amount
+            WHEN t.type = 'transfer' AND t.to_account_id = a.id THEN t.amount
+            WHEN t.type = 'transfer' AND t.account_id = a.id THEN -t.amount
+            ELSE 0 END)
+          FROM transactions t WHERE t.account_id = a.id OR t.to_account_id = a.id), 0) AS balance
+      FROM accounts a WHERE a.is_archived = 0
+    ''');
+    return {for (final r in rows) r['id'] as int: (r['balance'] as int?) ?? 0};
+  }
+
+  /// كل حركات حساب: دخل ومصروف وادخار منه، وتحويلات منه وإليه. الأحدث أولاً.
+  Future<List<TransactionRecord>> getAccountTransactions(int accountId) async {
+    final rows = await _db.rawQuery('''
+      $_txSelect
+      WHERE t.account_id = ?1 OR t.to_account_id = ?1
+      ORDER BY t.date DESC, t.id DESC
+    ''', [accountId]);
+    return rows.map(TransactionRecord.fromMap).toList();
+  }
+
+  static const _txSelect = '''
+      SELECT t.*, c.name AS category_name, c.icon AS category_icon, c.color AS category_color, i.name AS item_name, i.icon AS item_icon, i.color AS item_color,
+        a.name AS account_name, ta.name AS to_account_name
+      FROM transactions t
+      LEFT JOIN categories c ON c.id = t.category_id
+      LEFT JOIN items i ON i.id = t.item_id
+      LEFT JOIN accounts a ON a.id = t.account_id
+      LEFT JOIN accounts ta ON ta.id = t.to_account_id
+  ''';
+
+  // ───────────── الفئات والعناصر ─────────────
+  Future<List<Category>> getCategories({String? type}) async {
+    final cats = await _db.query(
+      'categories',
+      where: type == null ? 'is_archived = 0' : 'is_archived = 0 AND type = ?',
+      whereArgs: type == null ? null : [type],
+      orderBy: 'type, sort_order, id',
+    );
+    final items = await _db.query('items', where: 'is_archived = 0', orderBy: 'sort_order, id');
+    final byCat = <int, List<Item>>{};
+    for (final i in items.map(Item.fromMap)) {
+      byCat.putIfAbsent(i.categoryId, () => []).add(i);
+    }
+    return cats.map((c) => Category.fromMap(c, byCat[c['id']] ?? const [])).toList();
+  }
+
+  Future<int> addCategory(String name, String type, {String icon = 'other', int color = 0xFF757575}) async {
+    final maxOrder = Sqflite.firstIntValue(
+            await _db.rawQuery('SELECT MAX(sort_order) FROM categories WHERE type = ?', [type])) ??
+        0;
+    return _db.insert('categories', {
+      'name': name,
+      'type': type,
+      'icon': icon,
+      'color': color,
+      'sort_order': maxOrder + 1,
+      'created_at': _now(),
+    });
+  }
+
+  Future<void> renameCategory(int id, String name) =>
+      _db.update('categories', {'name': name}, where: 'id = ?', whereArgs: [id]);
+
+  Future<void> updateCategory(int id, {required String name, required String icon, required int color}) =>
+      _db.update('categories', {'name': name, 'icon': icon, 'color': color}, where: 'id = ?', whereArgs: [id]);
+
+  /// [icon] و [color] = null يعني أن البند يرث شكل الفئة.
+  Future<void> updateItem(int id, {required String name, String? icon, int? color}) =>
+      _db.update('items', {'name': name, 'icon': icon, 'color': color}, where: 'id = ?', whereArgs: [id]);
+
+  /// الأرشفة بدل الحذف حتى لا تضيع الحركات القديمة المرتبطة بالفئة.
+  Future<void> archiveCategory(int id) =>
+      _db.update('categories', {'is_archived': 1}, where: 'id = ?', whereArgs: [id]);
+
+  Future<int> addItem(int categoryId, String name, {String? icon, int? color}) async {
+    final maxOrder = Sqflite.firstIntValue(
+            await _db.rawQuery('SELECT MAX(sort_order) FROM items WHERE category_id = ?', [categoryId])) ??
+        0;
+    return _db.insert('items', {
+      'category_id': categoryId,
+      'name': name,
+      'icon': icon,
+      'color': color,
+      'sort_order': maxOrder + 1,
+      'created_at': _now(),
+    });
+  }
+
+  Future<void> archiveItem(int id) => _db.update('items', {'is_archived': 1}, where: 'id = ?', whereArgs: [id]);
+
+  // ───────────── الحركات ─────────────
+  Future<int> addTransaction({
+    required TxType type,
+    required int amount,
+    required DateTime date,
+    int? accountId,
+    int? toAccountId,
+    int? categoryId,
+    int? itemId,
+    int? billId,
+    int? savingsGoalId,
+    String? note,
+    DatabaseExecutor? executor,
+  }) {
+    _validate(type, amount, accountId, toAccountId);
+    final now = _now();
+    return (executor ?? _db).insert('transactions', {
+      'type': type.name,
+      'amount': amount,
+      'date': dateKey(date),
+      'account_id': accountId,
+      'to_account_id': toAccountId,
+      'category_id': categoryId,
+      'item_id': itemId,
+      'bill_id': billId,
+      'savings_goal_id': savingsGoalId,
+      'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  void _validate(TxType type, int amount, int? accountId, int? toAccountId) {
+    if (amount <= 0) throw ArgumentError('amount must be > 0');
+    if (type == TxType.transfer) {
+      if (accountId == null || toAccountId == null) throw ArgumentError('transfer needs two accounts');
+      if (accountId == toAccountId) throw ArgumentError('transfer accounts must differ');
+    }
+  }
+
+  /// تعديل حركة موجودة. يحافظ على اتساق أهداف الادخار (يطرح المبلغ القديم ويضيف الجديد).
+  Future<void> updateTransaction(
+    int id, {
+    required TxType type,
+    required int amount,
+    required DateTime date,
+    int? accountId,
+    int? toAccountId,
+    int? categoryId,
+    int? itemId,
+    String? note,
+  }) =>
+      _db.transaction((txn) async {
+        _validate(type, amount, accountId, toAccountId);
+        final rows = await txn.query('transactions', where: 'id = ?', whereArgs: [id]);
+        if (rows.isEmpty) throw StateError('transaction $id not found');
+        final old = TransactionRecord.fromMap(rows.first);
+        final goalId = type == TxType.saving ? old.savingsGoalId : null;
+        if (old.type == TxType.saving && old.savingsGoalId != null) {
+          await txn.rawUpdate('UPDATE savings_goals SET saved_amount = MAX(0, saved_amount - ?) WHERE id = ?',
+              [old.amount, old.savingsGoalId]);
+        }
+        if (goalId != null) {
+          await txn.rawUpdate('UPDATE savings_goals SET saved_amount = saved_amount + ? WHERE id = ?', [amount, goalId]);
+        }
+        for (final g in {old.savingsGoalId, goalId}.whereType<int>()) {
+          await txn.rawUpdate(
+              'UPDATE savings_goals SET is_completed = CASE WHEN saved_amount >= target_amount THEN 1 ELSE 0 END WHERE id = ?',
+              [g]);
+        }
+        final isTransfer = type == TxType.transfer;
+        await txn.update(
+          'transactions',
+          {
+            'type': type.name,
+            'amount': amount,
+            'date': dateKey(date),
+            'account_id': accountId,
+            'to_account_id': isTransfer ? toAccountId : null,
+            'category_id': isTransfer || type == TxType.saving ? null : categoryId,
+            'item_id': isTransfer || type == TxType.saving ? null : itemId,
+            'savings_goal_id': goalId,
+            'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
+            'updated_at': _now(),
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      });
+
+  Future<void> deleteTransaction(int id) => _db.transaction((txn) async {
+        final rows = await txn.query('transactions', where: 'id = ?', whereArgs: [id]);
+        if (rows.isEmpty) return;
+        final t = TransactionRecord.fromMap(rows.first);
+        if (t.type == TxType.saving && t.savingsGoalId != null) {
+          await txn.rawUpdate(
+              'UPDATE savings_goals SET saved_amount = MAX(0, saved_amount - ?), is_completed = 0 WHERE id = ?',
+              [t.amount, t.savingsGoalId]);
+        }
+        await txn.update('reminders', {'status': 'pending', 'paid_date': null, 'transaction_id': null},
+            where: 'transaction_id = ?', whereArgs: [id]);
+        await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
+      });
+
+  Future<List<TransactionRecord>> getTransactions(FinancialPeriod period, {int? limit}) async {
+    final rows = await _db.rawQuery('''
+      $_txSelect
+      WHERE t.date BETWEEN ? AND ?
+      ORDER BY t.date DESC, t.id DESC
+      ${limit != null ? 'LIMIT $limit' : ''}
+    ''', [dateKey(period.start), dateKey(period.end)]);
+    return rows.map(TransactionRecord.fromMap).toList();
+  }
+
+  Future<PeriodSummary> getSummary(FinancialPeriod period) async {
+    final args = [dateKey(period.start), dateKey(period.end)];
+    final totals = await _db.rawQuery('''
+      SELECT type, SUM(amount) AS total FROM transactions
+      WHERE date BETWEEN ? AND ? GROUP BY type
+    ''', args);
+    int total(String t) => (totals.firstWhere((r) => r['type'] == t, orElse: () => {'total': 0})['total'] as int?) ?? 0;
+
+    Future<List<CategoryTotal>> byCategory(String type) async {
+      final rows = await _db.rawQuery('''
+        SELECT c.id, c.name, c.icon, c.color, SUM(t.amount) AS total
+        FROM transactions t JOIN categories c ON c.id = t.category_id
+        WHERE t.type = ? AND t.date BETWEEN ? AND ?
+        GROUP BY c.id ORDER BY total DESC
+      ''', [type, ...args]);
+      return rows
+          .map((r) => CategoryTotal(r['id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int, r['total'] as int))
+          .toList();
+    }
+
+    return PeriodSummary(
+      period,
+      total('income'),
+      total('expense'),
+      total('saving'),
+      await byCategory('expense'),
+      await byCategory('income'),
+    );
+  }
+
+  /// بحث في الحركات: النص يطابق الملاحظة أو اسم الفئة أو البند أو الحساب.
+  Future<List<TransactionRecord>> searchTransactions(TxFilter f, {int limit = 500}) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    final q = f.query.trim();
+    if (q.isNotEmpty) {
+      where.add('(t.note LIKE ? OR c.name LIKE ? OR i.name LIKE ? OR a.name LIKE ? OR ta.name LIKE ?)');
+      args.addAll(List.filled(5, '%$q%'));
+    }
+    if (f.type != null) {
+      where.add('t.type = ?');
+      args.add(f.type!.name);
+    }
+    if (f.accountId != null) {
+      where.add('(t.account_id = ? OR t.to_account_id = ?)');
+      args.addAll([f.accountId, f.accountId]);
+    }
+    if (f.categoryId != null) {
+      where.add('t.category_id = ?');
+      args.add(f.categoryId);
+    }
+    if (f.from != null) {
+      where.add('t.date >= ?');
+      args.add(dateKey(f.from!));
+    }
+    if (f.to != null) {
+      where.add('t.date <= ?');
+      args.add(dateKey(f.to!));
+    }
+    final rows = await _db.rawQuery('''
+      $_txSelect
+      ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
+      ORDER BY t.date DESC, t.id DESC
+      LIMIT $limit
+    ''', args);
+    return rows.map(TransactionRecord.fromMap).toList();
+  }
+
+  /// إجمالي الدخل والمصروف لعدة فترات (للتقارير).
+  Future<List<MonthTotals>> monthlyTotals(List<FinancialPeriod> periods) async {
+    final out = <MonthTotals>[];
+    for (final p in periods) {
+      final r = await _db.rawQuery('''
+        SELECT
+          COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS inc,
+          COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS exp
+        FROM transactions WHERE date BETWEEN ? AND ?
+      ''', [dateKey(p.start), dateKey(p.end)]);
+      out.add(MonthTotals(p, r.first['inc'] as int, r.first['exp'] as int));
+    }
+    return out;
+  }
+
+  /// ملف CSV يفتح في Excel مباشرة (UTF-8 مع BOM) لكل الحركات في الفترة.
+  Future<String> exportCsv({DateTime? from, DateTime? to}) async {
+    final rows = await searchTransactions(TxFilter(from: from, to: to), limit: 1000000);
+    String cell(Object? v) {
+      final s = (v ?? '').toString();
+      return (s.contains(',') || s.contains('"') || s.contains('\n')) ? '"${s.replaceAll('"', '""')}"' : s;
+    }
+
+    const typeNames = {
+      TxType.income: 'دخل',
+      TxType.expense: 'مصروف',
+      TxType.transfer: 'تحويل',
+      TxType.saving: 'ادخار',
+    };
+    final b = StringBuffer('﻿');
+    b.writeln(['التاريخ', 'النوع', 'المبلغ', 'الحساب', 'إلى حساب', 'الفئة', 'البند', 'ملاحظة'].join(','));
+    for (final t in rows.reversed) {
+      final amount = Money.fromMinor(t.amount).toString();
+      b.writeln([
+        dateKey(t.date),
+        typeNames[t.type],
+        t.type == TxType.income || t.type == TxType.transfer ? amount : '-$amount',
+        t.accountName,
+        t.toAccountName,
+        t.categoryName,
+        t.itemName,
+        t.note,
+      ].map(cell).join(','));
+    }
+    return b.toString();
+  }
+
+  // ───────────── الميزانيات ─────────────
+  Future<void> setBudget(int categoryId, int amount) async {
+    if (amount <= 0) throw ArgumentError('budget must be > 0');
+    await _db.insert(
+      'budgets',
+      {'category_id': categoryId, 'amount': amount, 'created_at': _now()},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> removeBudget(int categoryId) =>
+      _db.delete('budgets', where: 'category_id = ?', whereArgs: [categoryId]);
+
+  /// حالة كل ميزانية في الفترة: الحد والمصروف الفعلي. الأعلى استهلاكاً أولاً.
+  Future<List<BudgetStatus>> getBudgets(FinancialPeriod period) async {
+    final rows = await _db.rawQuery('''
+      SELECT b.category_id, b.amount, c.name, c.icon, c.color,
+        COALESCE((SELECT SUM(t.amount) FROM transactions t
+          WHERE t.category_id = b.category_id AND t.type = 'expense' AND t.date BETWEEN ? AND ?), 0) AS spent
+      FROM budgets b JOIN categories c ON c.id = b.category_id
+      WHERE c.is_archived = 0
+    ''', [dateKey(period.start), dateKey(period.end)]);
+    final list = rows
+        .map((r) => BudgetStatus(r['category_id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int,
+            r['amount'] as int, r['spent'] as int))
+        .toList();
+    list.sort((a, b) => b.ratio.compareTo(a.ratio));
+    return list;
+  }
+
+  // ───────────── الفواتير والتذكيرات ─────────────
+  Future<int> addBill({
+    required String name,
+    required int amount,
+    required DateTime firstDueDate,
+    String recurrence = 'monthly',
+    int remindDaysBefore = 3,
+    int? categoryId,
+    int? itemId,
+    int? accountId,
+    DateTime? endDate,
+    String? note,
+  }) async {
+    final id = await _db.insert('bills', {
+      'name': name,
+      'amount': amount,
+      'category_id': categoryId,
+      'item_id': itemId,
+      'account_id': accountId,
+      'first_due_date': dateKey(firstDueDate),
+      'recurrence': recurrence,
+      'remind_days_before': remindDaysBefore,
+      'end_date': endDate == null ? null : dateKey(endDate),
+      'note': note,
+      'created_at': _now(),
+    });
+    await generateReminders();
+    return id;
+  }
+
+  Future<List<Bill>> getBills() async {
+    final rows = await _db.query('bills', where: 'is_active = 1', orderBy: 'name');
+    return rows.map(Bill.fromMap).toList();
+  }
+
+  Future<void> deactivateBill(int id) => _db.transaction((txn) async {
+        await txn.update('bills', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
+        await txn.delete('reminders', where: "bill_id = ? AND status = 'pending' AND due_date >= ?",
+            whereArgs: [id, dateKey(DateTime.now())]);
+      });
+
+  /// يُنشئ سجلات التذكير لكل فاتورة نشطة حتى [horizonDays] يوماً قادمة.
+  /// يُستدعى عند فتح التطبيق وبعد إضافة فاتورة. آمن للتكرار (UNIQUE bill_id, due_date).
+  Future<void> generateReminders({DateTime? today, int horizonDays = 60}) async {
+    final now = today ?? DateTime.now();
+    final horizon = DateTime(now.year, now.month, now.day + horizonDays);
+    final bills = await getBills();
+    final batch = _db.batch();
+    for (final b in bills) {
+      for (var n = 0; n < 1000; n++) {
+        final due = b.occurrence(n);
+        if (due == null || due.isAfter(horizon)) break;
+        if (b.endDate != null && due.isAfter(b.endDate!)) break;
+        batch.insert(
+          'reminders',
+          {
+            'bill_id': b.id,
+            'due_date': dateKey(due),
+            'remind_date': dateKey(due.subtract(Duration(days: b.remindDaysBefore))),
+            'amount': b.amount,
+            'status': 'pending',
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// التذكيرات غير المدفوعة: المتأخرة + المستحقة حتى [days] يوماً قادمة.
+  Future<List<Reminder>> getOpenReminders({DateTime? today, int days = 30}) async {
+    final now = today ?? DateTime.now();
+    final until = DateTime(now.year, now.month, now.day + days);
+    final rows = await _db.rawQuery('''
+      SELECT r.*, b.name AS bill_name FROM reminders r JOIN bills b ON b.id = r.bill_id
+      WHERE r.status = 'pending' AND r.due_date <= ?
+      ORDER BY r.due_date
+    ''', [dateKey(until)]);
+    return rows.map(Reminder.fromMap).toList();
+  }
+
+  Future<List<Reminder>> getOverdueReminders({DateTime? today}) async {
+    final now = today ?? DateTime.now();
+    final rows = await _db.rawQuery('''
+      SELECT r.*, b.name AS bill_name FROM reminders r JOIN bills b ON b.id = r.bill_id
+      WHERE r.status = 'pending' AND r.due_date < ?
+      ORDER BY r.due_date
+    ''', [dateKey(now)]);
+    return rows.map(Reminder.fromMap).toList();
+  }
+
+  /// تسجيل دفع فاتورة: ينشئ حركة مصروف ويربطها بالتذكير.
+  Future<void> markReminderPaid(int reminderId, {DateTime? paidOn, int? amount, int? accountId}) =>
+      _db.transaction((txn) async {
+        final r = (await txn.query('reminders', where: 'id = ?', whereArgs: [reminderId])).first;
+        final bill = Bill.fromMap((await txn.query('bills', where: 'id = ?', whereArgs: [r['bill_id']])).first);
+        final date = paidOn ?? DateTime.now();
+        final txId = await addTransaction(
+          type: TxType.expense,
+          amount: amount ?? r['amount'] as int,
+          date: date,
+          accountId: accountId ?? bill.accountId,
+          categoryId: bill.categoryId,
+          itemId: bill.itemId,
+          billId: bill.id,
+          note: bill.name,
+          executor: txn,
+        );
+        await txn.update('reminders', {'status': 'paid', 'paid_date': dateKey(date), 'transaction_id': txId},
+            where: 'id = ?', whereArgs: [reminderId]);
+      });
+
+  Future<void> skipReminder(int reminderId) =>
+      _db.update('reminders', {'status': 'skipped'}, where: 'id = ?', whereArgs: [reminderId]);
+
+  // ───────────── المدخرات ─────────────
+  Future<List<SavingsGoal>> getSavingsGoals() async {
+    final rows = await _db.query('savings_goals', orderBy: 'is_completed, id');
+    return rows.map(SavingsGoal.fromMap).toList();
+  }
+
+  Future<int> addSavingsGoal(String name, int target, {DateTime? targetDate}) => _db.insert('savings_goals', {
+        'name': name,
+        'target_amount': target,
+        'target_date': targetDate == null ? null : dateKey(targetDate),
+        'created_at': _now(),
+      });
+
+  /// إيداع في هدف ادخار: يُسجَّل كحركة "ادخار" تخصم من الحساب وتزيد الهدف.
+  Future<void> contributeToGoal(int goalId, int amount, {int? accountId, DateTime? date}) =>
+      _db.transaction((txn) async {
+        await addTransaction(
+          type: TxType.saving,
+          amount: amount,
+          date: date ?? DateTime.now(),
+          accountId: accountId,
+          savingsGoalId: goalId,
+          executor: txn,
+        );
+        await txn.rawUpdate('''
+          UPDATE savings_goals SET saved_amount = saved_amount + ?,
+            is_completed = CASE WHEN saved_amount + ? >= target_amount THEN 1 ELSE 0 END
+          WHERE id = ?''', [amount, amount, goalId]);
+      });
+
+  // ───────────── الأصول ─────────────
+  Future<List<Asset>> getAssets() async {
+    final rows = await _db.query('assets', orderBy: 'current_value DESC');
+    return rows.map(Asset.fromMap).toList();
+  }
+
+  Future<int> addAsset(String name, String type, int currentValue, {int? purchaseValue, String? note}) {
+    final now = _now();
+    return _db.insert('assets', {
+      'name': name,
+      'type': type,
+      'current_value': currentValue,
+      'purchase_value': purchaseValue,
+      'note': note,
+      'created_at': now,
+      'updated_at': now,
+    });
+  }
+
+  Future<void> updateAssetValue(int id, int value) =>
+      _db.update('assets', {'current_value': value, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
+
+  Future<void> deleteAsset(int id) => _db.delete('assets', where: 'id = ?', whereArgs: [id]);
+
+  /// صافي الثروة = أرصدة الحسابات + المدخرات + قيمة الأصول.
+  Future<int> netWorth() async {
+    var total = 0;
+    for (final b in (await accountBalances()).values) {
+      total += b;
+    }
+    total += Sqflite.firstIntValue(await _db.rawQuery('SELECT COALESCE(SUM(saved_amount),0) FROM savings_goals')) ?? 0;
+    total += Sqflite.firstIntValue(await _db.rawQuery('SELECT COALESCE(SUM(current_value),0) FROM assets')) ?? 0;
+    return total;
+  }
+}

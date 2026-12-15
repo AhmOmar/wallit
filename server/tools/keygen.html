@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WaLLIt - توليد مفاتيح الترخيص</title>
+<style>
+  body { font-family:system-ui,sans-serif; background:#F5F6FB; margin:0; padding:20px; color:#111827; }
+  .card { max-width:720px; margin:0 auto 16px; background:#fff; border-radius:18px; padding:20px; box-shadow:0 8px 24px rgba(0,0,0,.06); }
+  button { background:#5B4BF5; color:#fff; border:0; border-radius:12px; padding:12px 18px; font:inherit; font-weight:700; cursor:pointer; }
+  textarea { width:100%; box-sizing:border-box; direction:ltr; font-family:monospace; font-size:12px; border-radius:10px; border:1px solid #E5E7EB; padding:10px; }
+  .warn { background:#FFF1F2; color:#9F1239; padding:12px; border-radius:12px; line-height:1.7; }
+  .ok { background:#ECFDF5; color:#065F46; padding:12px; border-radius:12px; }
+  h2 { font-size:18px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>توليد مفاتيح الترخيص</h1>
+    <p>الصفحة دي بتعمل المفاتيح <b>على جهازك بس</b> ومبتبعتش أي حاجة على النت. افتحها مرة واحدة بس.</p>
+    <div class="warn">المفتاح السري هو اللي بيعمل التراخيص. أي حد معاه يقدر يفعّل التطبيق ببلاش. احفظ نسخة منه في مكان آمن (زي مدير كلمات السر)، ومتبعتوش لحد.</div>
+    <br>
+    <button onclick="gen()">ولّد المفاتيح</button>
+  </div>
+  <div class="card" id="out" style="display:none">
+    <h2>1) المفتاح السري (للشيت)</h2>
+    <p>في الشيت: القائمة WaLLIt ثم "تعيين المفتاح السري"، والصق ده:</p>
+    <textarea id="priv" rows="8" readonly></textarea>
+    <button onclick="copy('priv')">نسخ</button>
+    <h2>2) المفتاح العام (لبناء التطبيق)</h2>
+    <p>في Codemagic ضيفه في متغير اسمه <code>LICENSE_KEY_N</code>:</p>
+    <textarea id="pub" rows="4" readonly></textarea>
+    <button onclick="copy('pub')">نسخ</button>
+    <p class="ok" id="msg" style="display:none"></p>
+  </div>
+<script>
+async function gen() {
+  const kp = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true, ['sign', 'verify']);
+  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', kp.privateKey));
+  let b64 = btoa(String.fromCharCode.apply(null, pkcs8));
+  const pem = '-----BEGIN PRIVATE KEY-----\n' + b64.match(/.{1,64}/g).join('\n') + '\n-----END PRIVATE KEY-----';
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  document.getElementById('priv').value = pem;
+  document.getElementById('pub').value = jwk.n;
+  document.getElementById('out').style.display = 'block';
+}
+function copy(id) {
+  const t = document.getElementById(id); t.select(); navigator.clipboard.writeText(t.value);
+  const m = document.getElementById('msg'); m.style.display = 'block'; m.textContent = 'اتنسخ';
+}
+</script>
+</body>
+</html>

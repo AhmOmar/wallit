@@ -1,0 +1,54 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../data/app_database.dart';
+import '../data/finance_repository.dart';
+
+/// التصدير والنسخ الاحتياطي عبر قائمة المشاركة في الهاتف
+/// (Google Drive، واتساب، البريد، الملفات...) بدون أي خادم.
+class DataTools {
+  DataTools(this.repo);
+  final FinanceRepository repo;
+
+  static String _stamp() {
+    final n = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${n.year}-${two(n.month)}-${two(n.day)}';
+  }
+
+  Future<File> _temp(String name) async => File('${(await getTemporaryDirectory()).path}/$name');
+
+  /// يصدّر كل الحركات (أو فترة) لملف CSV يفتح في Excel و Google Sheets.
+  Future<void> shareCsv({DateTime? from, DateTime? to}) async {
+    final csv = await repo.exportCsv(from: from, to: to);
+    final f = await _temp('wallit-transactions-${_stamp()}.csv');
+    await f.writeAsString(csv, encoding: utf8, flush: true);
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: 'حركات WaLLIt'));
+  }
+
+  /// نسخة احتياطية كاملة: نسخة من ملف قاعدة البيانات.
+  Future<void> shareBackup() async {
+    final AppDatabase db = repo.database;
+    final f = await _temp('wallit-backup-${_stamp()}.wallit');
+    await File(db.path).copy(f.path);
+    await SharePlus.instance.share(ShareParams(
+      files: [XFile(f.path, mimeType: 'application/octet-stream')],
+      subject: 'نسخة احتياطية WaLLIt ${_stamp()}',
+    ));
+  }
+
+  /// يختار ملف نسخة احتياطية. يرجع محتواه أو null لو المستخدم ألغى.
+  Future<List<int>?> pickBackup() async {
+    final files = await FilePicker.pickFiles(type: FileType.any);
+    if (files.isEmpty) return null;
+    // xFile يقرأ المحتوى سواء كان مساراً عادياً أو content:// على أندرويد.
+    return files.first.xFile.readAsBytes();
+  }
+
+  /// يستبدل كل البيانات الحالية بالنسخة. يرمي [FormatException] لو الملف غير صالح.
+  Future<void> restore(List<int> bytes) => repo.database.restoreFrom(bytes);
+}

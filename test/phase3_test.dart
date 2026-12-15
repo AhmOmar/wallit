@@ -1,0 +1,101 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:wallit/core/period.dart';
+import 'package:wallit/data/app_database.dart';
+import 'package:wallit/data/finance_repository.dart';
+import 'package:wallit/data/models.dart';
+
+void main() {
+  sqfliteFfiInit();
+  late AppDatabase db;
+  late FinanceRepository repo;
+  late Category food;
+  late Category salary;
+  final may = FinancialPeriod.forDate(DateTime(2026, 5, 10), 1);
+
+  setUp(() async {
+    db = await AppDatabase.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    repo = FinanceRepository(db);
+    food = (await repo.getCategories(type: 'expense')).firstWhere((c) => c.name == 'طعام');
+    salary = (await repo.getCategories(type: 'income')).firstWhere((c) => c.name == 'راتب');
+  });
+  tearDown(() => db.close());
+
+  test('الميزانية تحسب المصروف وتنبه عند 80% و 100%', () async {
+    await repo.setBudget(food.id, 1000000);
+    await repo.addTransaction(type: TxType.expense, amount: 850000, date: DateTime(2026, 5, 3), accountId: 1, categoryId: food.id);
+    await repo.addTransaction(type: TxType.expense, amount: 999000, date: DateTime(2026, 6, 3), accountId: 1, categoryId: food.id);
+    var b = (await repo.getBudgets(may)).single;
+    expect(b.spent, 850000);
+    expect(b.isNear, isTrue);
+    expect(b.isOver, isFalse);
+
+    await repo.addTransaction(type: TxType.expense, amount: 200000, date: DateTime(2026, 5, 4), accountId: 1, categoryId: food.id);
+    b = (await repo.getBudgets(may)).single;
+    expect(b.isOver, isTrue);
+    expect(b.remaining, -50000);
+
+    await repo.setBudget(food.id, 2000000); // تعديل الحد نفسه
+    expect((await repo.getBudgets(may)).single.limit, 2000000);
+    await repo.removeBudget(food.id);
+    expect(await repo.getBudgets(may), isEmpty);
+  });
+
+  test('البحث بالنص والنوع والحساب والفئة', () async {
+    final bank = await repo.addAccount('البنك الأهلي', 'bank');
+    await repo.addTransaction(type: TxType.expense, amount: 1000, date: DateTime(2026, 5, 3), accountId: 1, categoryId: food.id, note: 'عشاء مع الأصحاب');
+    await repo.addTransaction(type: TxType.income, amount: 5000, date: DateTime(2026, 4, 3), accountId: bank, categoryId: salary.id);
+    await repo.addTransaction(type: TxType.transfer, amount: 700, date: DateTime(2026, 5, 5), accountId: bank, toAccountId: 1);
+
+    expect((await repo.searchTransactions(const TxFilter(query: 'عشاء'))).single.note, 'عشاء مع الأصحاب');
+    expect((await repo.searchTransactions(const TxFilter(query: 'الأهلي'))).length, 2); // بالاسم من/إلى
+    expect((await repo.searchTransactions(const TxFilter(type: TxType.transfer))).single.amount, 700);
+    expect((await repo.searchTransactions(TxFilter(accountId: bank))).length, 2);
+    expect((await repo.searchTransactions(TxFilter(categoryId: food.id))).length, 1);
+    expect((await repo.searchTransactions(TxFilter(from: DateTime(2026, 5, 1)))).length, 2);
+  });
+
+  test('إجماليات الشهور وتصدير CSV', () async {
+    await repo.addTransaction(type: TxType.income, amount: 5000000, date: DateTime(2026, 4, 3), accountId: 1, categoryId: salary.id);
+    await repo.addTransaction(type: TxType.expense, amount: 1250500, date: DateTime(2026, 5, 3), accountId: 1, categoryId: food.id, note: 'سوق, خضار');
+    final totals = await repo.monthlyTotals([may.previous(1), may]);
+    expect(totals[0].income, 5000000);
+    expect(totals[1].expense, 1250500);
+
+    final csv = await repo.exportCsv();
+    final lines = csv.trim().split('\n');
+    expect(csv.startsWith('﻿'), isTrue);
+    expect(lines.length, 3);
+    expect(lines[1], startsWith('2026-04-03,دخل,5000.0,نقدي'));
+    expect(lines[2], contains('-1250.5'));
+    expect(lines[2], endsWith('"سوق, خضار"'));
+  });
+
+  test('النسخة الاحتياطية تسترجع البيانات وترفض الملفات الغريبة', () async {
+    final dir = Directory.systemTemp.createTempSync();
+    final fileDb = await AppDatabase.open(factory: databaseFactoryFfi, path: '${dir.path}/w.db');
+    final r = FinanceRepository(fileDb);
+    await r.addAccount('حساب قبل النسخة', 'bank');
+    final backup = await File(fileDb.path).readAsBytes();
+
+    await r.addAccount('حساب بعد النسخة', 'bank');
+    expect((await r.getAccounts()).length, 3);
+
+    await expectLater(fileDb.restoreFrom('ملف عادي'.codeUnits), throwsFormatException);
+    expect((await r.getAccounts()).length, 3, reason: 'الملف الغلط لا يغير البيانات');
+
+    await fileDb.restoreFrom(backup);
+    final names = (await r.getAccounts()).map((a) => a.name);
+    expect(names, contains('حساب قبل النسخة'));
+    expect(names, isNot(contains('حساب بعد النسخة')));
+    await fileDb.close();
+  });
+
+  test('قفل التطبيق يتحفظ في الإعدادات', () async {
+    expect((await repo.getSettings()).appLock, isFalse);
+    await repo.updateSettings(appLock: true);
+    expect((await repo.getSettings()).appLock, isTrue);
+  });
+}

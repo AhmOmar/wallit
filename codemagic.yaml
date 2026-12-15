@@ -1,0 +1,125 @@
+# بناء التطبيق سحابياً على Codemagic (يعمل من ويندوز بدون جهاز Mac)
+# الخطوات بالتفصيل في: docs/دليل_الإعداد_والنشر.md
+#
+# قبل التشغيل غيّر:
+#   - bundle_identifier إلى معرّف تطبيقك المسجل في Apple Developer
+#   - APP_STORE_APPLE_ID إلى رقم التطبيق في App Store Connect
+#   - اسم تكامل App Store Connect (integrations.app_store_connect)
+#
+# وأضف في Codemagic > Environment variables مجموعة باسم wallit_secrets فيها:
+#   RC_ANDROID_KEY  مفتاح RevenueCat العام لأندرويد (يبدأ بـ goog_)
+#   RC_IOS_KEY      مفتاح RevenueCat العام لـ iOS (يبدأ بـ appl_)
+#   TERMS_URL و PRIVACY_URL  روابط الشروط وسياسة الخصوصية
+# بدون المفاتيح تخرج نسخة النشر في "وضع العرض فقط" ولا تفتح أي ميزة.
+
+workflows:
+  ios-release:
+    name: iOS - رفع إلى TestFlight / App Store
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: WaLLIt ASC Key # اسم مفتاح API الذي تضيفه في إعدادات Codemagic
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.wallit.wallit
+      groups:
+        - wallit_secrets
+      vars:
+        APP_STORE_APPLE_ID: 0000000000
+    scripts:
+      - name: تثبيت الحزم
+        script: flutter pub get
+      - name: الاختبارات
+        script: flutter test
+      - name: إعداد التوقيع
+        script: xcode-project use-profiles
+      - name: بناء ملف IPA
+        script: |
+          flutter build ipa --release \
+            --obfuscate --split-debug-info=build/symbols \
+            --dart-define=RC_IOS_KEY=$RC_IOS_KEY \
+            --dart-define=TERMS_URL=$TERMS_URL --dart-define=PRIVACY_URL=$PRIVACY_URL \
+            --build-number=$(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID") + 1)) \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+
+  android-release:
+    name: Android - بناء AAB لـ Google Play
+    max_build_duration: 45
+    instance_type: linux_x2
+    environment:
+      flutter: stable
+      android_signing:
+        - wallit_upload_key # اسم ملف المفتاح الذي ترفعه في Codemagic > Code signing
+      groups:
+        - wallit_secrets
+    scripts:
+      - name: تثبيت الحزم
+        script: flutter pub get
+      - name: الاختبارات
+        script: flutter test
+      - name: إنشاء key.properties من مفتاح Codemagic
+        script: |
+          cat > android/key.properties <<PROPS
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=$CM_KEYSTORE_PATH
+          PROPS
+      - name: بناء AAB
+        script: |
+          flutter build appbundle --release \
+            --obfuscate --split-debug-info=build/symbols \
+            --dart-define=RC_ANDROID_KEY=$RC_ANDROID_KEY \
+            --dart-define=TERMS_URL=$TERMS_URL --dart-define=PRIVACY_URL=$PRIVACY_URL
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
+      - build/app/outputs/mapping/release/mapping.txt
+      - build/symbols/**
+
+  # نسخة البيع المباشر (APK) اللي بتتباع من صفحة الشراء بـ InstaPay
+  # محتاجة في مجموعة wallit_direct: LICENSE_SERVER_URL (رابط السكريبت) و LICENSE_KEY_N (المفتاح العام)
+  android-direct:
+    name: Android - APK للبيع المباشر
+    max_build_duration: 45
+    instance_type: linux_x2
+    environment:
+      flutter: stable
+      android_signing:
+        - wallit_upload_key
+      groups:
+        - wallit_direct
+    scripts:
+      - name: تثبيت الحزم
+        script: flutter pub get
+      - name: الاختبارات
+        script: flutter test
+      - name: إنشاء key.properties من مفتاح Codemagic
+        script: |
+          cat > android/key.properties <<PROPS
+          storePassword=$CM_KEYSTORE_PASSWORD
+          keyPassword=$CM_KEY_PASSWORD
+          keyAlias=$CM_KEY_ALIAS
+          storeFile=$CM_KEYSTORE_PATH
+          PROPS
+      - name: بناء APK
+        script: |
+          flutter build apk --release \
+            --obfuscate --split-debug-info=build/symbols \
+            --dart-define=LICENSE_SERVER_URL=$LICENSE_SERVER_URL \
+            --dart-define=LICENSE_KEY_N=$LICENSE_KEY_N \
+            --dart-define=BUILD_DATE=$(date +%s000)
+          cp build/app/outputs/flutter-apk/app-release.apk build/WaLLIt-$(date +%Y%m%d).apk
+    artifacts:
+      - build/WaLLIt-*.apk
+      - build/app/outputs/mapping/release/mapping.txt
+      - build/symbols/**

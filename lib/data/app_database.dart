@@ -1,0 +1,301 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+import 'seed_data.dart';
+
+/// قاعدة البيانات المحلية للتطبيق (SQLite).
+///
+/// تُنشأ تلقائياً على هاتف كل مستخدم عند أول تشغيل، ولا تحتاج أي خادم.
+/// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
+class AppDatabase {
+  static const fileName = 'wallit.db';
+  static const schemaVersion = 3;
+
+  AppDatabase._(this.db, this._factory, this.path);
+  Database db;
+  final DatabaseFactory _factory;
+
+  /// مسار ملف قاعدة البيانات (للنسخ الاحتياطي).
+  final String path;
+
+  static Future<AppDatabase> open({DatabaseFactory? factory, String? path}) async {
+    final f = factory ?? databaseFactory;
+    final dbPath = path ?? p.join(await f.getDatabasesPath(), fileName);
+    return AppDatabase._(await _openAt(f, dbPath), f, dbPath);
+  }
+
+  static Future<Database> _openAt(DatabaseFactory f, String dbPath) => f.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: schemaVersion,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          onCreate: _onCreate,
+          onUpgrade: _onUpgrade,
+        ),
+      );
+
+  /// استرجاع نسخة احتياطية: يتحقق أن [bytes] قاعدة WaLLIt صالحة، ثم يستبدل الملف ويعيد الفتح
+  /// (مع الترقية تلقائياً لو النسخة من إصدار أقدم). لو الملف غير صالح يرمي [FormatException] ولا يلمس البيانات.
+  Future<void> restoreFrom(List<int> bytes) async {
+    final tmp = '$path.restore';
+    await File(tmp).writeAsBytes(bytes, flush: true);
+    try {
+      final probe = await _factory.openDatabase(tmp, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+      try {
+        final t = await probe.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('settings','accounts','transactions')");
+        if (t.length != 3) throw const FormatException('not a WaLLIt backup');
+      } finally {
+        await probe.close();
+      }
+    } on FormatException {
+      await _factory.deleteDatabase(tmp);
+      rethrow;
+    } catch (_) {
+      await _factory.deleteDatabase(tmp);
+      throw const FormatException('not a valid database file');
+    }
+    await db.close();
+    await _factory.deleteDatabase(path);
+    await File(tmp).rename(path);
+    db = await _openAt(_factory, path);
+  }
+
+  Future<void> close() => db.close();
+
+  static Future<void> _onCreate(Database db, int version) async {
+    final batch = db.batch();
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3]) {
+      batch.execute(sql);
+    }
+    await batch.commit(noResult: true);
+    await seed(db);
+  }
+
+  static Future<void> _onUpgrade(Database db, int from, int to) async {
+    if (from < 2) {
+      for (final sql in migrationV2) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 3) {
+      for (final sql in migrationV3) {
+        await db.execute(sql);
+      }
+    }
+  }
+
+  /// البيانات الافتراضية: الإعدادات، حساب نقدي، والفئات والعناصر بالعربية.
+  static Future<void> seed(DatabaseExecutor db) async {
+    final now = DateTime.now().toIso8601String();
+    await db.insert('settings', {
+      'id': 1,
+      'currency_code': 'EGP',
+      'language': 'ar',
+      'month_start_day': 1,
+      'theme_mode': 'system',
+      'default_account_id': 1,
+      'onboarding_done': 0,
+      'updated_at': now,
+    });
+    await db.insert('accounts', {
+      'id': 1,
+      'name': 'نقدي',
+      'type': 'cash',
+      'opening_balance': 0,
+      'icon': 'cash',
+      'color': 0xFF2E7D32,
+      'sort_order': 0,
+      'created_at': now,
+    });
+
+    Future<void> insertAll(List<SeedCategory> list, String type) async {
+      for (var i = 0; i < list.length; i++) {
+        final c = list[i];
+        final id = await db.insert('categories', {
+          'name': c.name,
+          'type': type,
+          'icon': c.icon,
+          'color': c.color,
+          'sort_order': i,
+          'is_default': 1,
+          'created_at': now,
+        });
+        for (var j = 0; j < c.items.length; j++) {
+          await db.insert('items', {
+            'category_id': id,
+            'name': c.items[j],
+            'sort_order': j,
+            'created_at': now,
+          });
+        }
+      }
+    }
+
+    await insertAll(seedIncomeCategories, 'income');
+    await insertAll(seedExpenseCategories, 'expense');
+  }
+}
+
+/// الإصدار 2: أيقونة ولون اختياريان لكل بند (لو فاضيين يورث من الفئة).
+const migrationV2 = <String>[
+  'ALTER TABLE items ADD COLUMN icon TEXT',
+  'ALTER TABLE items ADD COLUMN color INTEGER',
+];
+
+/// الإصدار 3: الميزانيات الشهرية لكل فئة، وقفل التطبيق.
+const migrationV3 = <String>[
+  '''
+  CREATE TABLE budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL UNIQUE REFERENCES categories(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    created_at TEXT NOT NULL
+  )''',
+  'ALTER TABLE settings ADD COLUMN app_lock INTEGER NOT NULL DEFAULT 0',
+];
+
+/// بنية الجداول - الإصدار 1.
+/// المبالغ: INTEGER بوحدة ×1000 (انظر core/money.dart).
+/// التواريخ: TEXT بصيغة yyyy-MM-dd، والأوقات: ISO-8601.
+const schemaV1 = <String>[
+  // الإعدادات (صف واحد فقط id = 1)
+  '''
+  CREATE TABLE settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    currency_code TEXT NOT NULL DEFAULT 'EGP',
+    language TEXT NOT NULL DEFAULT 'ar',
+    month_start_day INTEGER NOT NULL DEFAULT 1 CHECK (month_start_day BETWEEN 1 AND 31),
+    theme_mode TEXT NOT NULL DEFAULT 'system',
+    default_account_id INTEGER,
+    onboarding_done INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+  )''',
+
+  // الحسابات: نقدي، بنك، محفظة إلكترونية، بطاقة
+  '''
+  CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('cash','bank','wallet','card','other')),
+    opening_balance INTEGER NOT NULL DEFAULT 0,
+    icon TEXT NOT NULL DEFAULT 'cash',
+    color INTEGER NOT NULL DEFAULT 4280391411,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )''',
+
+  // الفئات الرئيسية: دخل أو مصروف
+  '''
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('income','expense')),
+    icon TEXT NOT NULL DEFAULT 'other',
+    color INTEGER NOT NULL DEFAULT 4285427310,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )''',
+
+  // العناصر التابعة لكل فئة (مثال: سكن ← كهرباء)
+  '''
+  CREATE TABLE items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )''',
+
+  // أهداف الادخار
+  '''
+  CREATE TABLE savings_goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    target_amount INTEGER NOT NULL,
+    saved_amount INTEGER NOT NULL DEFAULT 0,
+    target_date TEXT,
+    icon TEXT NOT NULL DEFAULT 'savings',
+    color INTEGER NOT NULL DEFAULT 4280391411,
+    is_completed INTEGER NOT NULL DEFAULT 0,
+    note TEXT,
+    created_at TEXT NOT NULL
+  )''',
+
+  // الأصول: عقار، سيارة، ذهب، أسهم...
+  '''
+  CREATE TABLE assets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('real_estate','vehicle','gold','stocks','deposit','crypto','other')),
+    current_value INTEGER NOT NULL DEFAULT 0,
+    purchase_value INTEGER,
+    purchase_date TEXT,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )''',
+
+  // الفواتير والالتزامات المتكررة
+  '''
+  CREATE TABLE bills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    item_id INTEGER REFERENCES items(id) ON DELETE SET NULL,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    first_due_date TEXT NOT NULL,
+    recurrence TEXT NOT NULL DEFAULT 'monthly'
+      CHECK (recurrence IN ('once','weekly','monthly','quarterly','semiannual','yearly')),
+    remind_days_before INTEGER NOT NULL DEFAULT 3,
+    end_date TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,
+    note TEXT,
+    created_at TEXT NOT NULL
+  )''',
+
+  // الحركات المالية: دخل، مصروف، تحويل بين حسابات، إيداع في هدف ادخار
+  '''
+  CREATE TABLE transactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL CHECK (type IN ('income','expense','transfer','saving')),
+    amount INTEGER NOT NULL CHECK (amount >= 0),
+    date TEXT NOT NULL,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    to_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    item_id INTEGER REFERENCES items(id) ON DELETE SET NULL,
+    bill_id INTEGER REFERENCES bills(id) ON DELETE SET NULL,
+    savings_goal_id INTEGER REFERENCES savings_goals(id) ON DELETE SET NULL,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )''',
+
+  // التذكيرات: استحقاق واحد لكل فاتورة في كل دورة، مع حالته
+  '''
+  CREATE TABLE reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_id INTEGER NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+    due_date TEXT NOT NULL,
+    remind_date TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','skipped')),
+    paid_date TEXT,
+    transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    notified_at TEXT,
+    UNIQUE (bill_id, due_date)
+  )''',
+
+  'CREATE INDEX idx_tx_date ON transactions(date)',
+  'CREATE INDEX idx_tx_category ON transactions(category_id)',
+  'CREATE INDEX idx_items_category ON items(category_id)',
+  'CREATE INDEX idx_reminders_due ON reminders(status, due_date)',
+];

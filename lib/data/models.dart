@@ -1,0 +1,374 @@
+import '../core/period.dart';
+
+enum TxType { income, expense, transfer, saving }
+
+class AppSettings {
+  final String currencyCode;
+  final String language;
+  final int monthStartDay;
+  final String themeMode;
+  final int? defaultAccountId;
+  final bool onboardingDone;
+  final bool appLock;
+
+  const AppSettings({
+    required this.currencyCode,
+    required this.language,
+    required this.monthStartDay,
+    required this.themeMode,
+    required this.defaultAccountId,
+    required this.onboardingDone,
+    this.appLock = false,
+  });
+
+  factory AppSettings.fromMap(Map<String, Object?> m) => AppSettings(
+        currencyCode: m['currency_code'] as String,
+        language: m['language'] as String,
+        monthStartDay: m['month_start_day'] as int,
+        themeMode: m['theme_mode'] as String,
+        defaultAccountId: m['default_account_id'] as int?,
+        onboardingDone: (m['onboarding_done'] as int) == 1,
+        appLock: ((m['app_lock'] as int?) ?? 0) == 1,
+      );
+}
+
+class Account {
+  final int id;
+  final String name;
+  final String type;
+  final int openingBalance;
+  final String icon;
+  final int color;
+  const Account(this.id, this.name, this.type, this.openingBalance, this.icon, this.color);
+
+  factory Account.fromMap(Map<String, Object?> m) => Account(
+        m['id'] as int,
+        m['name'] as String,
+        m['type'] as String,
+        m['opening_balance'] as int,
+        m['icon'] as String,
+        m['color'] as int,
+      );
+}
+
+class Item {
+  final int id;
+  final int categoryId;
+  final String name;
+  final String? icon;
+  final int? color;
+  const Item(this.id, this.categoryId, this.name, {this.icon, this.color});
+
+  factory Item.fromMap(Map<String, Object?> m) => Item(
+        m['id'] as int,
+        m['category_id'] as int,
+        m['name'] as String,
+        icon: m['icon'] as String?,
+        color: m['color'] as int?,
+      );
+}
+
+class Category {
+  final int id;
+  final String name;
+  final String type; // income | expense
+  final String icon;
+  final int color;
+  final List<Item> items;
+  const Category(this.id, this.name, this.type, this.icon, this.color, this.items);
+
+  bool get isIncome => type == 'income';
+
+  factory Category.fromMap(Map<String, Object?> m, List<Item> items) => Category(
+        m['id'] as int,
+        m['name'] as String,
+        m['type'] as String,
+        m['icon'] as String,
+        m['color'] as int,
+        items,
+      );
+}
+
+class TransactionRecord {
+  final int id;
+  final TxType type;
+  final int amount;
+  final DateTime date;
+  final int? accountId;
+  final int? toAccountId;
+  final int? categoryId;
+  final int? itemId;
+  final int? billId;
+  final int? savingsGoalId;
+  final String? note;
+  // حقول مساعدة للعرض (من JOIN)
+  final String? categoryName;
+  final String? categoryIcon;
+  final int? categoryColor;
+  final String? itemName;
+  final String? itemIcon;
+  final int? itemColor;
+  final String? accountName;
+  final String? toAccountName;
+
+  const TransactionRecord({
+    required this.id,
+    required this.type,
+    required this.amount,
+    required this.date,
+    this.accountId,
+    this.toAccountId,
+    this.categoryId,
+    this.itemId,
+    this.billId,
+    this.savingsGoalId,
+    this.note,
+    this.categoryName,
+    this.categoryIcon,
+    this.categoryColor,
+    this.itemName,
+    this.itemIcon,
+    this.itemColor,
+    this.accountName,
+    this.toAccountName,
+  });
+
+  factory TransactionRecord.fromMap(Map<String, Object?> m) => TransactionRecord(
+        id: m['id'] as int,
+        type: TxType.values.byName(m['type'] as String),
+        amount: m['amount'] as int,
+        date: parseDateKey(m['date'] as String),
+        accountId: m['account_id'] as int?,
+        toAccountId: m['to_account_id'] as int?,
+        categoryId: m['category_id'] as int?,
+        itemId: m['item_id'] as int?,
+        billId: m['bill_id'] as int?,
+        savingsGoalId: m['savings_goal_id'] as int?,
+        note: m['note'] as String?,
+        categoryName: m['category_name'] as String?,
+        categoryIcon: m['category_icon'] as String?,
+        categoryColor: m['category_color'] as int?,
+        itemName: m['item_name'] as String?,
+        itemIcon: m['item_icon'] as String?,
+        itemColor: m['item_color'] as int?,
+        accountName: m['account_name'] as String?,
+        toAccountName: m['to_account_name'] as String?,
+      );
+
+  /// أثر الحركة على رصيد حساب معيّن (موجب = زيادة، سالب = نقص).
+  int effectOn(int accountId) {
+    switch (type) {
+      case TxType.income:
+        return accountId == this.accountId ? amount : 0;
+      case TxType.expense:
+      case TxType.saving:
+        return accountId == this.accountId ? -amount : 0;
+      case TxType.transfer:
+        if (accountId == toAccountId) return amount;
+        if (accountId == this.accountId) return -amount;
+        return 0;
+    }
+  }
+}
+
+class SavingsGoal {
+  final int id;
+  final String name;
+  final int targetAmount;
+  final int savedAmount;
+  final DateTime? targetDate;
+  final bool isCompleted;
+  const SavingsGoal(this.id, this.name, this.targetAmount, this.savedAmount, this.targetDate, this.isCompleted);
+
+  double get progress => targetAmount == 0 ? 0 : (savedAmount / targetAmount).clamp(0, 1).toDouble();
+
+  factory SavingsGoal.fromMap(Map<String, Object?> m) => SavingsGoal(
+        m['id'] as int,
+        m['name'] as String,
+        m['target_amount'] as int,
+        m['saved_amount'] as int,
+        m['target_date'] == null ? null : parseDateKey(m['target_date'] as String),
+        (m['is_completed'] as int) == 1,
+      );
+}
+
+class Asset {
+  final int id;
+  final String name;
+  final String type;
+  final int currentValue;
+  final int? purchaseValue;
+  final String? note;
+  const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note);
+
+  factory Asset.fromMap(Map<String, Object?> m) => Asset(
+        m['id'] as int,
+        m['name'] as String,
+        m['type'] as String,
+        m['current_value'] as int,
+        m['purchase_value'] as int?,
+        m['note'] as String?,
+      );
+}
+
+class Bill {
+  final int id;
+  final String name;
+  final int amount;
+  final int? categoryId;
+  final int? itemId;
+  final int? accountId;
+  final DateTime firstDueDate;
+  final String recurrence;
+  final int remindDaysBefore;
+  final DateTime? endDate;
+  final bool isActive;
+  const Bill({
+    required this.id,
+    required this.name,
+    required this.amount,
+    this.categoryId,
+    this.itemId,
+    this.accountId,
+    required this.firstDueDate,
+    required this.recurrence,
+    required this.remindDaysBefore,
+    this.endDate,
+    required this.isActive,
+  });
+
+  factory Bill.fromMap(Map<String, Object?> m) => Bill(
+        id: m['id'] as int,
+        name: m['name'] as String,
+        amount: m['amount'] as int,
+        categoryId: m['category_id'] as int?,
+        itemId: m['item_id'] as int?,
+        accountId: m['account_id'] as int?,
+        firstDueDate: parseDateKey(m['first_due_date'] as String),
+        recurrence: m['recurrence'] as String,
+        remindDaysBefore: m['remind_days_before'] as int,
+        endDate: m['end_date'] == null ? null : parseDateKey(m['end_date'] as String),
+        isActive: (m['is_active'] as int) == 1,
+      );
+
+  /// تاريخ الاستحقاق رقم [n] (0 = الأول).
+  DateTime? occurrence(int n) {
+    final f = firstDueDate;
+    DateTime addMonths(int months) {
+      final target = DateTime(f.year, f.month + months, 1);
+      final lastDay = DateTime(target.year, target.month + 1, 0).day;
+      return DateTime(target.year, target.month, f.day > lastDay ? lastDay : f.day);
+    }
+
+    switch (recurrence) {
+      case 'once':
+        return n == 0 ? f : null;
+      case 'weekly':
+        return DateTime(f.year, f.month, f.day + 7 * n);
+      case 'monthly':
+        return addMonths(n);
+      case 'quarterly':
+        return addMonths(3 * n);
+      case 'semiannual':
+        return addMonths(6 * n);
+      case 'yearly':
+        return addMonths(12 * n);
+    }
+    return null;
+  }
+}
+
+enum ReminderStatus { pending, overdue, paid, skipped }
+
+class Reminder {
+  final int id;
+  final int billId;
+  final String billName;
+  final DateTime dueDate;
+  final DateTime remindDate;
+  final int amount;
+  final String rawStatus;
+  final DateTime? paidDate;
+
+  const Reminder(this.id, this.billId, this.billName, this.dueDate, this.remindDate, this.amount, this.rawStatus, this.paidDate);
+
+  /// "متأخر" لا يُخزَّن، بل يُحسب: غير مدفوع وتاريخ استحقاقه قبل اليوم.
+  ReminderStatus statusOn(DateTime today) {
+    if (rawStatus == 'paid') return ReminderStatus.paid;
+    if (rawStatus == 'skipped') return ReminderStatus.skipped;
+    final t = DateTime(today.year, today.month, today.day);
+    return dueDate.isBefore(t) ? ReminderStatus.overdue : ReminderStatus.pending;
+  }
+
+  int daysLate(DateTime today) {
+    final t = DateTime(today.year, today.month, today.day);
+    return t.difference(dueDate).inDays;
+  }
+
+  factory Reminder.fromMap(Map<String, Object?> m) => Reminder(
+        m['id'] as int,
+        m['bill_id'] as int,
+        m['bill_name'] as String,
+        parseDateKey(m['due_date'] as String),
+        parseDateKey(m['remind_date'] as String),
+        m['amount'] as int,
+        m['status'] as String,
+        m['paid_date'] == null ? null : parseDateKey(m['paid_date'] as String),
+      );
+}
+
+class CategoryTotal {
+  final int categoryId;
+  final String name;
+  final String icon;
+  final int color;
+  final int total;
+  const CategoryTotal(this.categoryId, this.name, this.icon, this.color, this.total);
+}
+
+class PeriodSummary {
+  final FinancialPeriod period;
+  final int income;
+  final int expense;
+  final int saving;
+  final List<CategoryTotal> expenseByCategory;
+  final List<CategoryTotal> incomeByCategory;
+  const PeriodSummary(this.period, this.income, this.expense, this.saving, this.expenseByCategory, this.incomeByCategory);
+
+  int get net => income - expense - saving;
+}
+
+class BudgetStatus {
+  final int categoryId;
+  final String name;
+  final String icon;
+  final int color;
+  final int limit;
+  final int spent;
+  const BudgetStatus(this.categoryId, this.name, this.icon, this.color, this.limit, this.spent);
+
+  double get ratio => limit == 0 ? 0 : spent / limit;
+  int get remaining => limit - spent;
+  bool get isOver => spent > limit;
+  bool get isNear => !isOver && ratio >= 0.8;
+}
+
+class MonthTotals {
+  final FinancialPeriod period;
+  final int income;
+  final int expense;
+  const MonthTotals(this.period, this.income, this.expense);
+}
+
+/// معايير البحث في الحركات. كل الحقول اختيارية.
+class TxFilter {
+  final String query;
+  final TxType? type;
+  final int? accountId;
+  final int? categoryId;
+  final DateTime? from;
+  final DateTime? to;
+  const TxFilter({this.query = '', this.type, this.accountId, this.categoryId, this.from, this.to});
+
+  bool get isEmpty => query.trim().isEmpty && type == null && accountId == null && categoryId == null;
+}

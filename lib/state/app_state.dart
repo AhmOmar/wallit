@@ -1,0 +1,119 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/money.dart';
+import '../core/period.dart';
+import '../data/finance_repository.dart';
+import '../billing/billing.dart';
+import '../data/models.dart';
+
+/// حالة التطبيق المشتركة بين الشاشات.
+/// يُرمى عند محاولة إضافة أو تعديل بيانات بدون اشتراك فعّال.
+class PremiumRequired implements Exception {
+  const PremiumRequired();
+}
+
+class AppState extends ChangeNotifier {
+  AppState(this.repo, {Billing? billing}) : billing = billing ?? FreeBilling() {
+    this.billing.addListener(notifyListeners);
+  }
+  final FinanceRepository repo;
+  final Billing billing;
+
+  /// يُستدعى لما مستخدم بدون اشتراك يحاول يضيف أو يعدّل (يفتح شاشة الاشتراك).
+  void Function()? onPremiumRequired;
+
+  /// بعد انتهاء التجربة بدون اشتراك: يقدر يشوف ويصدّر بياناته بس، من غير إضافة أو تعديل.
+  bool get readOnly => !billing.isPremium;
+
+  /// يرجع true لو مسموح بالتعديل، وإلا يفتح شاشة الاشتراك ويرجع false.
+  bool ensurePremium() {
+    if (!readOnly) return true;
+    onPremiumRequired?.call();
+    return false;
+  }
+
+  late AppSettings settings;
+  late FinancialPeriod period;
+  List<Category> categories = [];
+  List<Account> accounts = [];
+  Map<int, int> balances = {};
+  int netWorth = 0;
+  List<BudgetStatus> budgets = [];
+  PeriodSummary? summary;
+  List<TransactionRecord> transactions = [];
+  List<Reminder> openReminders = [];
+  bool loading = true;
+
+  Future<void> init() async {
+    settings = await repo.getSettings();
+    period = FinancialPeriod.forDate(DateTime.now(), settings.monthStartDay);
+    await repo.generateReminders();
+    await refresh();
+  }
+
+  Future<void> refresh() async {
+    settings = await repo.getSettings();
+    categories = await repo.getCategories();
+    accounts = await repo.getAccounts();
+    balances = await repo.accountBalances();
+    netWorth = await repo.netWorth();
+    budgets = await repo.getBudgets(period);
+    summary = await repo.getSummary(period);
+    transactions = await repo.getTransactions(period);
+    openReminders = await repo.getOpenReminders();
+    loading = false;
+    notifyListeners();
+  }
+
+  String fmt(int minor) => Money.format(minor, settings.currencyCode);
+
+  int balanceOf(int accountId) => balances[accountId] ?? 0;
+  int get totalBalance => balances.values.fold(0, (a, b) => a + b);
+  Account? accountById(int? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
+  Category? categoryById(int? id) => id == null ? null : categories.where((c) => c.id == id).firstOrNull;
+
+  List<Category> categoriesOf(String type) => categories.where((c) => c.type == type).toList();
+
+  List<Reminder> get overdue =>
+      openReminders.where((r) => r.statusOn(DateTime.now()) == ReminderStatus.overdue).toList();
+
+  Future<void> goToPreviousPeriod() async {
+    period = period.previous(settings.monthStartDay);
+    await refresh();
+  }
+
+  Future<void> goToNextPeriod() async {
+    period = period.next(settings.monthStartDay);
+    await refresh();
+  }
+
+  Future<void> setMonthStartDay(int day) async {
+    await repo.updateSettings(monthStartDay: day);
+    period = FinancialPeriod.forDate(DateTime.now(), day);
+    await refresh();
+  }
+
+  Future<void> setAppLock(bool on) async {
+    await repo.updateSettings(appLock: on);
+    await refresh();
+  }
+
+  Future<void> setThemeMode(String mode) async {
+    await repo.updateSettings(themeMode: mode);
+    await refresh();
+  }
+
+  Future<void> setCurrency(String code) async {
+    await repo.updateSettings(currencyCode: code);
+    await refresh();
+  }
+
+  /// غلاف عام: ينفّذ عملية على قاعدة البيانات ثم يحدّث الشاشات.
+  /// كل إضافة أو تعديل أو حذف يمر من هنا، فهو نقطة التحقق الوحيدة من الاشتراك.
+  Future<T> run<T>(Future<T> Function(FinanceRepository r) action) async {
+    if (!ensurePremium()) throw const PremiumRequired();
+    final result = await action(repo);
+    await refresh();
+    return result;
+  }
+}

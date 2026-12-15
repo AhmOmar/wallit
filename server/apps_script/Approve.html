@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <style>
+    body { font-family:system-ui,sans-serif; background:#F5F6FB; margin:0; padding:20px; }
+    .card { max-width:480px; margin:auto; background:#fff; border-radius:20px; padding:20px; box-shadow:0 10px 30px rgba(0,0,0,.06); }
+    table { width:100%; border-collapse:collapse; }
+    td { padding:8px 4px; border-bottom:1px solid #F0F0F5; }
+    td:first-child { color:#6B7280; width:40%; }
+    .btn { display:block; width:100%; border:0; border-radius:12px; padding:14px; font:inherit; font-weight:700; font-size:16px; margin-top:10px; cursor:pointer; text-align:center; text-decoration:none; }
+    .ok { background:#10B981; color:#fff; } .no { background:#FFF1F2; color:#9F1239; } .wa { background:#25D366; color:#fff; }
+    .warn { background:#FFFBEB; padding:12px; border-radius:12px; margin:12px 0; line-height:1.7; }
+  </style>
+</head>
+<body data-id="<?= id ?>" data-k="<?= k ?>">
+  <div class="card">
+    <h2>طلب <?= id ?></h2>
+    <table>
+      <tr><td>التاريخ</td><td><?= order[1] ?></td></tr>
+      <tr><td>الاسم</td><td><?= order[2] ?></td></tr>
+      <tr><td>التليفون</td><td dir="ltr"><?= order[3] ?></td></tr>
+      <tr><td>كود الجهاز</td><td dir="ltr"><b><?= order[5] ?></b></td></tr>
+      <tr><td>الباقة</td><td><?= order[6] ?></td></tr>
+      <tr><td>المبلغ</td><td><b><?= order[7] ?> ج.م</b></td></tr>
+      <tr><td>رقم التحويل</td><td dir="ltr"><?= order[8] ?></td></tr>
+      <tr><td>الحالة</td><td id="st"><?= order[10] ?></td></tr>
+    </table>
+    <a class="btn" style="background:#EEF0FF;color:#5B4BF5" href="<?= order[9] ?>" target="_blank">فتح صورة الإيصال</a>
+    <div class="warn">اتأكد إن المبلغ وصل فعلاً في تطبيق البنك أو InstaPay قبل الموافقة. صور الإيصالات ممكن تتعدل.</div>
+    <div id="actions" <? if (order[10] !== 'pending') { ?>style="display:none"<? } ?>>
+      <button class="btn ok" onclick="go('approve')">موافقة وتفعيل</button>
+      <button class="btn no" onclick="go('reject')">رفض</button>
+    </div>
+    <div id="done"></div>
+  </div>
+<script>
+  function go(d) {
+    document.getElementById('actions').style.display = 'none';
+    google.script.run.withSuccessHandler(function (r) {
+      document.getElementById('st').textContent = r.already || r.status;
+      if (r.wa) document.getElementById('done').innerHTML =
+        '<a class="btn wa" target="_blank" href="' + r.wa + '">ابعت رسالة واتساب للعميل</a>';
+    }).withFailureHandler(function (e) {
+      document.getElementById('actions').style.display = 'block';
+      alert(e.message);
+    }).decide(document.body.dataset.id, document.body.dataset.k, d);
+  }
+</script>
+</body>
+</html>
