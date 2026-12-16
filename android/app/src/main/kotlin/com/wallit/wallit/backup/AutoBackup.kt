@@ -3,9 +3,9 @@ package com.wallit.wallit.backup
 import android.content.Context
 import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
-import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.io.File
@@ -13,10 +13,14 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
+import com.google.android.gms.tasks.Tasks
 
 /**
- * النسخ الاحتياطي التلقائي: ينسخ ملف قاعدة البيانات لفولدر اختاره المستخدم
- * (على الموبايل أو أي تطبيق تخزين سحابي بيظهر في اختيار الفولدر) حسب الجدول.
+ * النسخ الاحتياطي التلقائي: يرفع ملف قاعدة البيانات على Google Drive بتاع المستخدم
+ * (فولدر "WaLLIt Backups") حسب الجدول.
  * الإعدادات محفوظة هنا في أندرويد عشان الـ Worker يشتغل في الخلفية من غير Flutter.
  */
 object AutoBackup {
@@ -40,8 +44,8 @@ object AutoBackup {
         val enabled = p.getBoolean("enabled", false)
         return mapOf(
             "enabled" to enabled,
-            "folderUri" to p.getString("folderUri", null),
-            "folderName" to p.getString("folderName", null),
+            "account" to p.getString("account", null),
+            "folderName" to DriveClient.FOLDER_NAME,
             "frequency" to p.getString("frequency", BackupSchedule.WEEKLY),
             "weekday" to p.getInt("weekday", Calendar.FRIDAY),
             "dayOfMonth" to p.getInt("dayOfMonth", 1),
@@ -65,17 +69,38 @@ object AutoBackup {
         ensureScheduled(ctx)
     }
 
-    fun setFolder(ctx: Context, uri: Uri) {
-        val name = DocumentFile.fromTreeUri(ctx, uri)?.name ?: uri.lastPathSegment
-        prefs(ctx).edit().putString("folderUri", uri.toString()).putString("folderName", name).remove("lastError").commit()
+    val authRequest: AuthorizationRequest
+        get() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DriveClient.SCOPE))).build()
+
+    /** بعد ما المستخدم يوافق: يحفظ الإيميل ويعتبر Drive مربوط. يتنده من خيط خلفي. */
+    fun connected(ctx: Context, token: String) {
+        val email = DriveClient(token).email() ?: "Google Drive"
+        prefs(ctx).edit().putString("account", email).remove("lastError").commit()
+    }
+
+    fun disconnect(ctx: Context) {
+        prefs(ctx).edit().remove("account").remove("driveFolderId").putBoolean("enabled", false).commit()
+        ensureScheduled(ctx)
+    }
+
+    /** توكن Drive من غير ما نسأل المستخدم (يشتغل في الخلفية لو سبق ووافق). */
+    private fun silentToken(ctx: Context): String {
+        val r = try {
+            Tasks.await(Identity.getAuthorizationClient(ctx).authorize(authRequest), 60, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            throw IllegalStateException("مش قادر أوصل لحساب جوجل، اتأكد من النت")
+        }
+        if (r.hasResolution()) throw IllegalStateException("محتاج تربط حساب جوجل تاني")
+        return r.accessToken ?: throw IllegalStateException("محتاج تربط حساب جوجل تاني")
     }
 
     /** يشغّل/يوقف الفحص الدوري في الخلفية حسب الإعدادات. */
     fun ensureScheduled(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         if (prefs(ctx).getBoolean("enabled", false)) {
-            val req = PeriodicWorkRequestBuilder<BackupWorker>(4, TimeUnit.HOURS).build()
-            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req)
+            val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            val req = PeriodicWorkRequestBuilder<BackupWorker>(4, TimeUnit.HOURS).setConstraints(net).build()
+            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
         } else {
             wm.cancelUniqueWork(WORK_NAME)
         }
@@ -109,24 +134,25 @@ object AutoBackup {
         val dbPath = p.getString("dbPath", null) ?: throw IllegalStateException("افتح التطبيق مرة الأول")
         val dbFile = File(dbPath)
         if (!dbFile.exists()) throw IllegalStateException("ملف البيانات مش موجود")
-        val folderUri = p.getString("folderUri", null) ?: throw IllegalStateException("اختار فولدر النسخ الأول")
-        val dir = DocumentFile.fromTreeUri(ctx, Uri.parse(folderUri))
-        if (dir == null || !dir.canWrite()) throw IllegalStateException("مش قادر أكتب في الفولدر، اختاره تاني")
+        if (p.getString("account", null) == null) throw IllegalStateException("اربط حساب جوجل الأول")
 
+        val drive = DriveClient(silentToken(ctx))
         checkpoint(dbPath)
         val stamp = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(System.currentTimeMillis())
         val name = "$FILE_PREFIX$stamp$FILE_EXT"
-        dir.findFile(name)?.delete()
-        val out = dir.createFile("application/octet-stream", name)
-            ?: throw IllegalStateException("مش قادر أعمل ملف في الفولدر")
         try {
-            ctx.contentResolver.openOutputStream(out.uri, "w")!!.use { o -> dbFile.inputStream().use { it.copyTo(o) } }
-        } catch (e: Exception) {
-            out.delete()
-            throw IllegalStateException("فشل حفظ النسخة في الفولدر")
+            val folder = drive.ensureFolder(p.getString("driveFolderId", null))
+            p.edit().putString("driveFolderId", folder).commit()
+            drive.upload(folder, name, dbFile)
+            drive.prune(folder, p.getInt("keep", 10))
+        } catch (e: DriveClient.HttpError) {
+            throw IllegalStateException(
+                if (e.code == 401 || e.code == 403) "جوجل رفض الرفع، اربط الحساب تاني" else "فشل الرفع على Drive (${e.code})",
+            )
+        } catch (e: java.io.IOException) {
+            throw IllegalStateException("فشل الرفع على Drive، اتأكد من النت")
         }
-        prune(dir, p.getInt("keep", 10))
-        return out.name ?: name
+        return name
     }
 
     /** يكتب أي تعديلات لسه في ملف WAL جوه الملف الأساسي قبل النسخ. */
@@ -138,15 +164,5 @@ object AutoBackup {
             }
         } catch (_: Exception) {
         }
-    }
-
-    /** يمسح النسخ التلقائية القديمة ويسيب آخر [keep] نسخة (0 = يسيب الكل). */
-    private fun prune(dir: DocumentFile, keep: Int) {
-        if (keep <= 0) return
-        dir.listFiles()
-            .filter { it.isFile && (it.name ?: "").let { n -> n.startsWith(FILE_PREFIX) && n.endsWith(FILE_EXT) } }
-            .sortedByDescending { it.name }
-            .drop(keep)
-            .forEach { it.delete() }
     }
 }

@@ -10,7 +10,8 @@ class FakeAndroid {
   final calls = <String>[];
   final state = <String, Object?>{
     'enabled': false,
-    'folderName': null,
+    'account': null,
+    'folderName': 'WaLLIt Backups',
     'frequency': 'weekly',
     'weekday': 6,
     'dayOfMonth': 1,
@@ -29,8 +30,12 @@ class FakeAndroid {
       case 'update':
         state.addAll((call.arguments as Map).cast<String, Object?>());
         return state;
-      case 'pickFolder':
-        state['folderName'] = 'WaLLIt Backups';
+      case 'connectDrive':
+        state['account'] = 'me@gmail.com';
+        return state;
+      case 'disconnectDrive':
+        state['account'] = null;
+        state['enabled'] = false;
         return state;
       case 'runNow':
         if (failRunWith != null) {
@@ -59,12 +64,13 @@ void main() {
   test('قراءة الإعدادات ووصف الجدول', () {
     final c = AutoBackupConfig.fromMap({
       'enabled': true,
-      'folderName': 'Backups',
+      'account': 'me@gmail.com',
       'frequency': 'monthly',
       'dayOfMonth': 25,
       'lastRun': DateTime(2026, 11, 25).millisecondsSinceEpoch,
     });
-    expect(c.hasFolder, isTrue);
+    expect(c.connected, isTrue);
+    expect(c.folderName, 'WaLLIt Backups');
     expect(c.frequency, BackupFrequency.monthly);
     expect(c.scheduleLabel, 'يوم 25 من كل شهر');
     expect(c.lastRun, DateTime(2026, 11, 25));
@@ -86,18 +92,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('التفعيل بيطلب فولدر ويعمل أول نسخة', (tester) async {
+  testWidgets('التفعيل بيربط Drive ويرفع أول نسخة', (tester) async {
     await open(tester);
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
-    expect(android.calls, containsAllInOrder(['pickFolder', 'update', 'runNow']));
+    expect(android.calls, containsAllInOrder(['connectDrive', 'update', 'runNow']));
     expect(android.state['enabled'], isTrue);
-    expect(find.text('WaLLIt Backups'), findsOneWidget);
-    expect(find.text('اتعملت أول نسخة في الفولدر'), findsOneWidget);
+    expect(find.textContaining('me@gmail.com'), findsOneWidget);
+    expect(find.text('اترفعت أول نسخة على Google Drive'), findsOneWidget);
   });
 
   testWidgets('الشهري بيظهر اختيار تاريخ الرفع ويحفظه', (tester) async {
-    android.state['folderName'] = 'Backups';
+    android.state['account'] = 'me@gmail.com';
     await open(tester);
     expect(find.text('تاريخ الرفع من كل شهر'), findsNothing);
     await tester.tap(find.text('شهري'));
@@ -113,12 +119,24 @@ void main() {
   });
 
   testWidgets('فشل النسخة بيظهر الرسالة', (tester) async {
-    android.state['folderName'] = 'Backups';
-    android.failRunWith = 'مش قادر أكتب في الفولدر، اختاره تاني';
+    android.state['account'] = 'me@gmail.com';
+    android.failRunWith = 'جوجل رفض الرفع، اربط الحساب تاني';
     await open(tester);
-    await tester.tap(find.text('اعمل نسخة دلوقتي'));
+    await tester.tap(find.text('ارفع نسخة دلوقتي'));
     await tester.pumpAndSettle();
     expect(find.text('آخر محاولة فشلت'), findsOneWidget);
-    expect(find.text('مش قادر أكتب في الفولدر، اختاره تاني'), findsWidgets);
+    expect(find.text('جوجل رفض الرفع، اربط الحساب تاني'), findsWidgets);
+  });
+
+  testWidgets('فك الربط بيوقف النسخ', (tester) async {
+    android.state['account'] = 'me@gmail.com';
+    android.state['enabled'] = true;
+    await open(tester);
+    await tester.tap(find.text('فك الربط'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'فك الربط'));
+    await tester.pumpAndSettle();
+    expect(android.calls, contains('disconnectDrive'));
+    expect(find.text('ربط'), findsOneWidget);
   });
 }

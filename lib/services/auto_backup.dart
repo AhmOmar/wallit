@@ -16,11 +16,12 @@ const backupWeekdays = <int, String>{
   6: 'الجمعة',
 };
 
-/// إعدادات وحالة النسخ الاحتياطي التلقائي (محفوظة في أندرويد عشان تشتغل في الخلفية).
+/// إعدادات وحالة النسخ الاحتياطي التلقائي على Google Drive (محفوظة في أندرويد عشان تشتغل في الخلفية).
 class AutoBackupConfig {
   const AutoBackupConfig({
     this.enabled = false,
-    this.folderName,
+    this.account,
+    this.folderName = 'WaLLIt Backups',
     this.frequency = BackupFrequency.weekly,
     this.weekday = 6,
     this.dayOfMonth = 1,
@@ -32,7 +33,11 @@ class AutoBackupConfig {
   });
 
   final bool enabled;
-  final String? folderName;
+  /// إيميل حساب جوجل المربوط، أو null لو مش مربوط.
+  final String? account;
+
+  /// اسم الفولدر على Drive.
+  final String folderName;
   final BackupFrequency frequency;
   final int weekday;
   final int dayOfMonth;
@@ -42,13 +47,14 @@ class AutoBackupConfig {
   final String? lastError;
   final DateTime? nextRun;
 
-  bool get hasFolder => folderName != null;
+  bool get connected => account != null;
 
   static DateTime? _date(Object? ms) => ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
 
   factory AutoBackupConfig.fromMap(Map<Object?, Object?> m) => AutoBackupConfig(
         enabled: m['enabled'] == true,
-        folderName: m['folderName'] as String?,
+        account: m['account'] as String?,
+        folderName: (m['folderName'] as String?) ?? 'WaLLIt Backups',
         frequency: BackupFrequency.values.firstWhere((f) => f.name == m['frequency'],
             orElse: () => BackupFrequency.weekly),
         weekday: (m['weekday'] as int?) ?? 6,
@@ -105,10 +111,13 @@ class AutoBackup {
         'dbPath': ?dbPath,
       }));
 
-  /// يفتح اختيار الفولدر. يرجع null لو المستخدم ألغى.
-  static Future<AutoBackupConfig?> pickFolder() => _call('pickFolder').then((r) => r == null ? null : _parse(r));
+  /// يربط حساب جوجل (شاشة موافقة جوجل أول مرة). يرجع null لو اتلغى.
+  static Future<AutoBackupConfig?> connectDrive() => _call('connectDrive').then((r) => r == null ? null : _parse(r));
 
-  /// نسخة دلوقتي في الفولدر المحدد.
+  /// يفك ربط الحساب ويوقف النسخ التلقائي.
+  static Future<AutoBackupConfig> disconnectDrive() async => _parse(await _call('disconnectDrive'));
+
+  /// يرفع نسخة دلوقتي على Drive.
   static Future<AutoBackupConfig> runNow() async => _parse(await _call('runNow'));
 
   /// عند فتح التطبيق: يسجّل مكان قاعدة البيانات، ويعمل نسخة لو ميعادها فات.

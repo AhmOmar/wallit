@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../services/auto_backup.dart';
 import '../widgets/icon_picker.dart';
 
-/// شاشة النسخ الاحتياطي التلقائي: الفولدر، التكرار، ويوم الرفع.
+/// شاشة النسخ الاحتياطي التلقائي على Google Drive: الحساب، التكرار، ويوم الرفع.
 class AutoBackupScreen extends StatefulWidget {
   const AutoBackupScreen({super.key});
 
@@ -39,17 +39,32 @@ class _AutoBackupScreenState extends State<AutoBackupScreen> {
     }
   }
 
-  Future<void> _pickFolder() => _do(AutoBackup.pickFolder);
+  Future<void> _connect() => _do(AutoBackup.connectDrive);
+
+  Future<void> _disconnect() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('فك ربط Google Drive؟'),
+        content: const Text('النسخ التلقائي هيقف. النسخ اللي اترفعت قبل كده هتفضل على Drive.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('فك الربط')),
+        ],
+      ),
+    );
+    if (ok == true) await _do(AutoBackup.disconnectDrive);
+  }
 
   Future<void> _toggle(bool on) async {
-    if (on && !_c!.hasFolder) {
-      await _pickFolder();
-      if (!mounted || !_c!.hasFolder) return;
+    if (on && !_c!.connected) {
+      await _connect();
+      if (!mounted || !_c!.connected) return;
     }
     await _do(() => AutoBackup.update(enabled: on));
-    // أول ما يتفعّل نعمل نسخة على طول، عشان نتأكد إن الفولدر شغال.
+    // أول ما يتفعّل نرفع نسخة على طول، عشان نتأكد إن الرفع شغال.
     if (on && mounted && _c!.lastRun == null) {
-      await _do(AutoBackup.runNow, done: 'اتعملت أول نسخة في الفولدر');
+      await _do(AutoBackup.runNow, done: 'اترفعت أول نسخة على Google Drive');
     }
   }
 
@@ -73,10 +88,15 @@ class _AutoBackupScreenState extends State<AutoBackupScreen> {
                     onChanged: _toggle,
                   ),
                   ListTile(
-                    leading: const IconBadge(icon: Icons.folder_outlined, color: Color(0xFFF59E0B)),
-                    title: const Text('مكان الحفظ'),
-                    subtitle: Text(c.folderName ?? 'اختار فولدر على الموبايل أو في تطبيق تخزين سحابي'),
-                    trailing: TextButton(onPressed: _pickFolder, child: Text(c.hasFolder ? 'تغيير' : 'اختيار')),
+                    leading: const IconBadge(icon: Icons.add_to_drive, color: Color(0xFF16A34A)),
+                    title: const Text('Google Drive'),
+                    subtitle: Text(c.connected
+                        ? '${c.account}\nفولدر "${c.folderName}"'
+                        : 'اربط حساب جوجل عشان النسخ تترفع عليه'),
+                    isThreeLine: c.connected,
+                    trailing: c.connected
+                        ? TextButton(onPressed: _disconnect, child: const Text('فك الربط'))
+                        : FilledButton(onPressed: _connect, child: const Text('ربط')),
                   ),
                   const Divider(),
                   const ListTile(title: Text('الميعاد', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -117,7 +137,7 @@ class _AutoBackupScreenState extends State<AutoBackupScreen> {
                     ),
                   ListTile(
                     title: const Text('عدد النسخ اللي تفضل محفوظة'),
-                    subtitle: const Text('النسخ التلقائية الأقدم بتتمسح من الفولدر'),
+                    subtitle: const Text('النسخ التلقائية الأقدم بتتمسح من Drive'),
                     trailing: DropdownButton<int>(
                       value: c.keep,
                       underline: const SizedBox(),
@@ -133,16 +153,17 @@ class _AutoBackupScreenState extends State<AutoBackupScreen> {
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: OutlinedButton.icon(
-                      onPressed: c.hasFolder ? () => _do(AutoBackup.runNow, done: 'اتعملت نسخة في الفولدر') : null,
+                      onPressed: c.connected ? () => _do(AutoBackup.runNow, done: 'اترفعت نسخة على Google Drive') : null,
                       icon: const Icon(Icons.cloud_upload_outlined),
-                      label: const Text('اعمل نسخة دلوقتي'),
+                      label: const Text('ارفع نسخة دلوقتي'),
                     ),
                   ),
                   const Padding(
                     padding: EdgeInsets.fromLTRB(16, 0, 16, 24),
                     child: Text(
-                      'أندرويد بيشغّل النسخة في الخلفية في اليوم المحدد أول ما يقدر، ولو الموبايل كان مقفول '
-                      'بتتعمل أول ما تفتح التطبيق. للاسترجاع: "استرجاع نسخة احتياطية" واختار الملف من نفس الفولدر.',
+                      'أندرويد بيرفع النسخة في الخلفية في اليوم المحدد أول ما يكون فيه نت، ولو اتأخرت '
+                      'بتترفع أول ما تفتح التطبيق. التطبيق بيشوف بس الملفات اللي هو رفعها على Drive. '
+                      'للاسترجاع: "استرجاع نسخة احتياطية" واختار الملف من Drive.',
                       style: TextStyle(fontSize: 12),
                     ),
                   ),
@@ -159,7 +180,7 @@ class _AutoBackupScreenState extends State<AutoBackupScreen> {
       children: [
         ListTile(
           leading: const Icon(Icons.history),
-          title: const Text('آخر نسخة'),
+          title: const Text('آخر نسخة اترفعت'),
           subtitle: Text(c.lastRun == null ? 'لسه متعملتش' : tf.format(c.lastRun!)),
         ),
         if (c.enabled && c.nextRun != null)

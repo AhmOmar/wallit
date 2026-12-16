@@ -132,7 +132,7 @@ class MoreScreen extends StatelessWidget {
           ListTile(
             leading: const IconBadge(icon: Icons.backup_outlined, color: Color(0xFF6366F1)),
             title: const Text('النسخ الاحتياطي التلقائي'),
-            subtitle: const Text('يومي أو أسبوعي أو شهري في الفولدر اللي تختاره'),
+            subtitle: const Text('على Google Drive يومي أو أسبوعي أو شهري'),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AutoBackupScreen())),
           ),
         ListTile(

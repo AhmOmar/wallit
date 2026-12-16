@@ -38,13 +38,7 @@ jobs:
       - name: الاختبارات
         run: flutter test
 
-      - name: بناء النسخة الشخصية (كل المميزات مفتوحة)
-        run: |
-          flutter build apk --profile
-          mkdir -p out
-          cp build/app/outputs/flutter-apk/app-profile.apk out/WaLLIt-personal.apk
-
-      # مفتاح توقيع ثابت لنسخة البيع المباشر. لازم يفضل نفس المفتاح في كل بناء،
+      # مفتاح توقيع ثابت للنسختين (الشخصية والبيع المباشر). لازم يفضل نفس المفتاح في كل بناء،
       # وإلا أندرويد يرفض التحديث وأكواد أجهزة العملاء (ANDROID_ID) تتغير.
       - name: تجهيز مفتاح التوقيع
         env:
@@ -64,6 +58,16 @@ jobs:
             echo "keyAlias=$ANDROID_KEY_ALIAS"
             echo "keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
           } > android/key.properties
+          # بصمة المفتاح: دي اللي بتتحط في Google Cloud عشان ربط Google Drive يشتغل.
+          SHA1=$(keytool -list -v -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" | grep -m1 'SHA1:' | sed 's/.*SHA1: *//') || true
+          echo "::notice title=SHA-1 لـ Google Cloud::$SHA1"
+
+      - name: بناء النسخة الشخصية (كل المميزات مفتوحة)
+        run: |
+          flutter build apk --profile
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-profile.apk out/WaLLIt-personal.apk
 
       - name: بناء نسخة البيع المباشر
         env:

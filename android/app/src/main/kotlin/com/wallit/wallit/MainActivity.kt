@@ -1,10 +1,12 @@
 package com.wallit.wallit
 
 import android.annotation.SuppressLint
-import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
 import com.wallit.wallit.backup.AutoBackup
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,25 +16,49 @@ import java.util.concurrent.Executors
 // FlutterFragmentActivity مطلوبة لقفل التطبيق بالبصمة (local_auth).
 class MainActivity : FlutterFragmentActivity() {
     private val io = Executors.newSingleThreadExecutor()
-    private var pendingPick: MethodChannel.Result? = null
+    private var pendingConnect: MethodChannel.Result? = null
 
-    // اختيار فولدر النسخ التلقائي مرة واحدة، مع صلاحية دائمة للكتابة فيه.
-    private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        val result = pendingPick
-        pendingPick = null
-        if (uri == null) {
-            result?.success(null)
-            return@registerForActivityResult
-        }
+    // شاشة جوجل اللي بتطلب موافقة المستخدم على رفع النسخ على Drive (أول مرة بس).
+    private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
         try {
-            contentResolver.takePersistableUriPermission(
-                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-            AutoBackup.setFolder(this, uri)
-            result?.success(AutoBackup.config(this))
+            onAuthorized(Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(res.data))
         } catch (e: Exception) {
-            result?.error("folder", "مش قادر أستخدم الفولدر ده، اختار فولدر تاني", null)
+            finishConnect(error = "اتلغى ربط حساب جوجل")
         }
+    }
+
+    private fun connectDrive(result: MethodChannel.Result) {
+        pendingConnect?.success(null)
+        pendingConnect = result
+        Identity.getAuthorizationClient(this).authorize(AutoBackup.authRequest)
+            .addOnSuccessListener { r ->
+                if (r.hasResolution()) {
+                    consent.launch(IntentSenderRequest.Builder(r.pendingIntent!!.intentSender).build())
+                } else {
+                    onAuthorized(r)
+                }
+            }
+            .addOnFailureListener { e ->
+                val code = (e as? ApiException)?.statusCode
+                finishConnect(
+                    error = if (code == 10) "ربط Google Drive لسه متظبطش في Google Cloud للنسخة دي من التطبيق"
+                    else "مش قادر أوصل لحساب جوجل، اتأكد من النت",
+                )
+            }
+    }
+
+    private fun onAuthorized(r: AuthorizationResult) {
+        val token = r.accessToken ?: return finishConnect(error = "اتلغى ربط حساب جوجل")
+        io.execute {
+            AutoBackup.connected(this, token)
+            runOnUiThread { finishConnect() }
+        }
+    }
+
+    private fun finishConnect(error: String? = null) {
+        val result = pendingConnect ?: return
+        pendingConnect = null
+        if (error == null) result.success(AutoBackup.config(this)) else result.error("drive", error, null)
     }
 
     @SuppressLint("HardwareIds")
@@ -55,10 +81,10 @@ class MainActivity : FlutterFragmentActivity() {
                     AutoBackup.update(this, call.arguments as Map<*, *>)
                     result.success(AutoBackup.config(this))
                 }
-                "pickFolder" -> {
-                    pendingPick?.success(null)
-                    pendingPick = result
-                    pickFolder.launch(null)
+                "connectDrive" -> connectDrive(result)
+                "disconnectDrive" -> {
+                    AutoBackup.disconnect(this)
+                    result.success(AutoBackup.config(this))
                 }
                 "runNow", "runIfDue" -> io.execute {
                     try {
