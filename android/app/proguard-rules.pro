@@ -7,3 +7,5 @@
     public static *** d(...);
     public static *** v(...);
 }
+# النسخ الاحتياطي التلقائي: WorkManager بيشغّل الـ Worker باسمه
+-keep class com.wallit.wallit.backup.BackupWorker { *; }

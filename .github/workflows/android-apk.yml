@@ -7,6 +7,9 @@ name: Android APK
 on:
   push:
     branches: [main]
+  # على الـ PR: اختبارات وبناء للتأكد إن الكود سليم، من غير نشر Release.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -81,6 +84,7 @@ jobs:
           retention-days: 30
 
       - name: نشر الـ APK كـ Release (يتحمّل من الموبايل مباشرة)
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}

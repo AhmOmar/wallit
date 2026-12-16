@@ -76,4 +76,7 @@ flutter {
 dependencies {
     // ثيم AppCompat مطلوب لنافذة البصمة على أندرويد 8 وأقدم
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // النسخ الاحتياطي التلقائي: جدولة في الخلفية والكتابة في الفولدر اللي اختاره المستخدم
+    implementation("androidx.work:work-runtime:2.10.1")
+    implementation("androidx.documentfile:documentfile:1.0.1")
 }

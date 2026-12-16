@@ -14,6 +14,7 @@ import 'billing/license.dart';
 import 'billing/revenuecat_billing.dart';
 import 'data/app_database.dart';
 import 'data/finance_repository.dart';
+import 'services/auto_backup.dart';
 import 'state/app_state.dart';
 import 'ui/screens/home_shell.dart';
 import 'ui/screens/license_screen.dart';
@@ -64,6 +65,8 @@ Future<void> main() async {
       if (ctx != null) openPaywall(ctx);
     };
   await state.init();
+  // النسخ التلقائي: لو ميعاد نسخة فات والموبايل مكانش شغّلها، تتعمل دلوقتي في الخلفية.
+  AutoBackup.onAppStart(db.path);
   runApp(ChangeNotifierProvider.value(value: state, child: const WallitApp()));
 }
 

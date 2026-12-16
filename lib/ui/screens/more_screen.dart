@@ -7,6 +7,8 @@ import '../../state/app_state.dart';
 import '../widgets/period_header.dart';
 import '../widgets/icon_picker.dart';
 import '../../services/data_tools.dart';
+import '../../services/auto_backup.dart';
+import 'auto_backup_screen.dart';
 import 'budgets_screen.dart';
 import 'categories_screen.dart';
 import 'lock_gate.dart';
@@ -126,6 +128,13 @@ class MoreScreen extends StatelessWidget {
           subtitle: const Text('احفظها في Google Drive أو ابعتها لنفسك'),
           onTap: () => _guard(context, () => DataTools(s.repo).shareBackup()),
         ),
+        if (AutoBackup.supported)
+          ListTile(
+            leading: const IconBadge(icon: Icons.backup_outlined, color: Color(0xFF6366F1)),
+            title: const Text('النسخ الاحتياطي التلقائي'),
+            subtitle: const Text('يومي أو أسبوعي أو شهري في الفولدر اللي تختاره'),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AutoBackupScreen())),
+          ),
         ListTile(
           leading: const IconBadge(icon: Icons.settings_backup_restore, color: Color(0xFFF59E0B)),
           title: const Text('استرجاع نسخة احتياطية'),
