@@ -11,7 +11,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -30,9 +30,11 @@ class AppDatabase {
         dbPath,
         options: OpenDatabaseOptions(
           version: schemaVersion,
-          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          // المفاتيح الأجنبية تُفعّل في onOpen (بعد الإنشاء والترقية) وليس onConfigure، لأن إعادة بناء
+          // جدول أثناء الترقية (مثل الإصدار 4) تتطلب إيقافها، ولا يمكن تغييرها داخل transaction.
           onCreate: _onCreate,
           onUpgrade: _onUpgrade,
+          onOpen: (db) => db.execute('PRAGMA foreign_keys = ON'),
         ),
       );
 
@@ -67,7 +69,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -82,6 +84,11 @@ class AppDatabase {
     }
     if (from < 3) {
       for (final sql in migrationV3) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 4) {
+      for (final sql in migrationV4) {
         await db.execute(sql);
       }
     }
@@ -155,6 +162,29 @@ const migrationV3 = <String>[
     created_at TEXT NOT NULL
   )''',
   'ALTER TABLE settings ADD COLUMN app_lock INTEGER NOT NULL DEFAULT 0',
+];
+
+/// الإصدار 4: نوعا حساب جديدان: تطبيقات تمويل (financing) وتطبيقات استثمار (investment).
+/// SQLite لا يعدّل قيد CHECK، فنعيد بناء جدول الحسابات بنفس الأعمدة والمعرّفات.
+/// يعمل والمفاتيح الأجنبية متوقفة (انظر onOpen) حتى لا يمس حذف الجدول القديم حركات المستخدم.
+const migrationV4 = <String>[
+  '''
+  CREATE TABLE accounts_v4 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('cash','bank','wallet','card','financing','investment','other')),
+    opening_balance INTEGER NOT NULL DEFAULT 0,
+    icon TEXT NOT NULL DEFAULT 'cash',
+    color INTEGER NOT NULL DEFAULT 4280391411,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )''',
+  '''
+  INSERT INTO accounts_v4 (id, name, type, opening_balance, icon, color, sort_order, is_archived, created_at)
+  SELECT id, name, type, opening_balance, icon, color, sort_order, is_archived, created_at FROM accounts''',
+  'DROP TABLE accounts',
+  'ALTER TABLE accounts_v4 RENAME TO accounts',
 ];
 
 /// بنية الجداول - الإصدار 1.

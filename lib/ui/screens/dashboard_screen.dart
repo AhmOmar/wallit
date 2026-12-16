@@ -212,6 +212,9 @@ class _HeroCard extends StatelessWidget {
                 style: t.headlineLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
           ),
           Text('في الحسابات: ${s.fmt(s.totalBalance)}', style: t.bodySmall?.copyWith(color: Colors.white70)),
+          if (s.totalOwed > 0)
+            Text('مستحق لتطبيقات التمويل: ${s.fmt(s.totalOwed)}',
+                style: t.bodySmall?.copyWith(color: Colors.white70)),
           const SizedBox(height: 18),
           Row(
             children: [

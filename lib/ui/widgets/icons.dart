@@ -31,7 +31,26 @@ const accountTypeNames = {
   'bank': 'حساب بنكي',
   'wallet': 'محفظة إلكترونية',
   'card': 'بطاقة',
+  'financing': 'تطبيقات تمويل',
+  'investment': 'تطبيقات استثمار',
   'other': 'أخرى',
+};
+
+/// الأيقونة المقترحة لكل نوع حساب عند إنشائه.
+const accountTypeIcons = {
+  'cash': 'cash',
+  'bank': 'bank',
+  'wallet': 'mobile_wallet',
+  'card': 'card',
+  'financing': 'installments',
+  'investment': 'investment',
+  'other': 'coins',
+};
+
+/// شرح قصير يظهر تحت النوع في نموذج الحساب.
+const accountTypeHints = {
+  'financing': 'مثل valU وغيرها من تطبيقات التقسيط. رصيدها مبلغ مستحق عليك ويُخصم من صافي ثروتك.',
+  'investment': 'مثل تطبيقات صناديق الاستثمار والأسهم. رصيدها يُضاف لصافي ثروتك.',
 };
 
 

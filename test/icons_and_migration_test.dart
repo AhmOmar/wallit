@@ -50,4 +50,45 @@ void main() {
     expect(updated.items.first.color, 0xFF10B981);
     await db.close();
   });
+
+  test('ترقية الإصدار 3 إلى 4 تحافظ على الحسابات والحركات وتقبل أنواع التمويل والاستثمار', () async {
+    final path = '${Directory.systemTemp.createTempSync().path}/v3.db';
+    final v3 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 3,
+          onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+          onCreate: (db, _) async {
+            for (final sql in [...schemaV1, ...migrationV2, ...migrationV3]) {
+              await db.execute(sql);
+            }
+            await AppDatabase.seed(db);
+          },
+        ));
+    final now = DateTime.now().toIso8601String();
+    final bank = await v3.insert('accounts', {'name': 'البنك', 'type': 'bank', 'opening_balance': 7000, 'created_at': now});
+    await v3.insert('transactions', {
+      'type': 'transfer', 'amount': 1000, 'date': '2026-05-01', 'account_id': bank, 'to_account_id': 1,
+      'created_at': now, 'updated_at': now,
+    });
+    await v3.close();
+
+    final db = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    final repo = FinanceRepository(db);
+    // الحركة ما زالت مرتبطة بالحسابين (حذف الجدول القديم لم يُفرّغ المفاتيح الأجنبية)
+    final tx = (await db.db.query('transactions')).single;
+    expect(tx['account_id'], bank);
+    expect(tx['to_account_id'], 1);
+    expect((await repo.accountBalances())[bank], 6000);
+    expect(await db.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    expect((await db.db.rawQuery('PRAGMA foreign_keys')).first.values.first, 1);
+
+    final valu = await repo.addAccount('valU', 'financing', openingBalance: -3000, icon: 'installments');
+    final fund = await repo.addAccount('ثاندر', 'investment', openingBalance: 2000, icon: 'investment');
+    expect(valu, greaterThan(bank));
+    expect((await repo.getAccounts()).map((a) => a.type), containsAll(['financing', 'investment']));
+    expect(await repo.netWorth(), 6000 + 1000 - 3000 + 2000);
+    expect(iconByKey.containsKey('installments'), isTrue);
+    expect(fund, greaterThan(valu));
+    await db.close();
+  });
 }

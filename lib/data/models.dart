@@ -41,6 +41,10 @@ class Account {
   final int color;
   const Account(this.id, this.name, this.type, this.openingBalance, this.icon, this.color);
 
+  /// حساب التزام (تطبيقات التمويل والتقسيط): رصيده السالب مبلغ مستحق على المستخدم.
+  bool get isLiability => isLiabilityType(type);
+  static bool isLiabilityType(String type) => type == 'financing';
+
   factory Account.fromMap(Map<String, Object?> m) => Account(
         m['id'] as int,
         m['name'] as String,

@@ -617,6 +617,7 @@ class FinanceRepository {
   Future<void> deleteAsset(int id) => _db.delete('assets', where: 'id = ?', whereArgs: [id]);
 
   /// صافي الثروة = أرصدة الحسابات + المدخرات + قيمة الأصول.
+  /// حسابات التمويل رصيدها سالب (مبلغ مستحق) فتُخصم تلقائياً، وحسابات الاستثمار تُضاف.
   Future<int> netWorth() async {
     var total = 0;
     for (final b in (await accountBalances()).values) {

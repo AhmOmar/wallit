@@ -63,6 +63,9 @@ class AccountsScreen extends StatelessWidget {
                 ),
               ),
               Text('${s.accounts.length} حساب', style: const TextStyle(color: Colors.white70)),
+              if (s.totalOwed > 0)
+                Text('منها مستحق لتطبيقات التمويل: ${s.fmt(s.totalOwed)}',
+                    style: const TextStyle(color: Colors.white70)),
             ],
           ),
         ),
@@ -73,14 +76,7 @@ class AccountsScreen extends StatelessWidget {
               leading: IconBadge(icon: iconFor(a.icon), color: Color(a.color)),
               title: Text(a.name),
               subtitle: Text(accountTypeNames[a.type] ?? a.type),
-              trailing: Text(
-                s.fmt(s.balanceOf(a.id)),
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: s.balanceOf(a.id) < 0 ? scheme.error : null,
-                ),
-              ),
+              trailing: _BalanceText(a, s.balanceOf(a.id), errorColor: scheme.error),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AccountDetailScreen(a.id))),
             ),
           ),
@@ -89,6 +85,29 @@ class AccountsScreen extends StatelessWidget {
             padding: EdgeInsets.all(32),
             child: Center(child: Text('لا توجد حسابات. أضف حسابك الأول.')),
           ),
+      ],
+    );
+  }
+}
+
+/// رصيد الحساب في القائمة. حساب التمويل يُعرض كمبلغ مستحق (موجب) بدل رصيد سالب.
+class _BalanceText extends StatelessWidget {
+  const _BalanceText(this.account, this.balance, {required this.errorColor});
+  final Account account;
+  final int balance;
+  final Color errorColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    final style = TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: balance < 0 ? errorColor : null);
+    if (!account.isLiability || balance > 0) return Text(s.fmt(balance), style: style);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(s.fmt(-balance), style: style),
+        Text('مستحق', style: Theme.of(context).textTheme.labelSmall),
       ],
     );
   }
@@ -207,9 +226,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text('الرصيد الحالي', style: Theme.of(context).textTheme.labelMedium),
+                        Text(account.isLiability && balance <= 0 ? 'المبلغ المستحق عليك' : 'الرصيد الحالي',
+                            style: Theme.of(context).textTheme.labelMedium),
                         Text(
-                          s.fmt(balance),
+                          s.fmt(account.isLiability && balance <= 0 ? -balance : balance),
                           style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 12),
@@ -308,11 +328,14 @@ class _AccountForm extends StatefulWidget {
 
 class _AccountFormState extends State<_AccountForm> {
   late final _name = TextEditingController(text: widget.account?.name ?? '');
+  // حساب التمويل يُكتب رصيده الافتتاحي كمبلغ مستحق موجب، ويُخزَّن بالسالب.
   late final _opening = TextEditingController(
-    text: widget.account == null ? '' : _plain(widget.account!.openingBalance),
+    text: widget.account == null
+        ? ''
+        : _plain(widget.account!.isLiability ? -widget.account!.openingBalance : widget.account!.openingBalance),
   );
   late String _type = widget.account?.type ?? 'bank';
-  late String _icon = widget.account?.icon ?? 'bank';
+  late String _icon = widget.account?.icon ?? accountTypeIcons['bank']!;
   late int _color = widget.account?.color ?? paletteColors[6];
 
   static String _plain(int minor) {
@@ -332,7 +355,8 @@ class _AccountFormState extends State<_AccountForm> {
     if (name.isEmpty) return;
     final opening = _opening.text.trim().isEmpty ? 0 : Money.parse(_opening.text.replaceAll('-', ''));
     if (opening == null) return;
-    final signed = _opening.text.trim().startsWith('-') ? -opening : opening;
+    final entered = _opening.text.trim().startsWith('-') ? -opening : opening;
+    final signed = Account.isLiabilityType(_type) ? -entered : entered;
     final s = context.read<AppState>();
     final a = widget.account;
     if (a == null) {
@@ -374,16 +398,34 @@ class _AccountFormState extends State<_AccountForm> {
               initialValue: _type,
               decoration: const InputDecoration(labelText: 'النوع', border: OutlineInputBorder()),
               items: [for (final e in accountTypeNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-              onChanged: (v) => setState(() => _type = v!),
+              onChanged: (v) => setState(() {
+                // نغيّر الأيقونة مع النوع ما دام المستخدم لم يختر أيقونة بنفسه.
+                if (_icon == accountTypeIcons[_type]) _icon = accountTypeIcons[v] ?? _icon;
+                _type = v!;
+              }),
             ),
+            if (accountTypeHints[_type] case final hint?)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 12, top: 6),
+                child: Text(hint, style: Theme.of(context).textTheme.bodySmall),
+              ),
             const SizedBox(height: 12),
             TextField(
               controller: _opening,
               keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              decoration: const InputDecoration(
-                labelText: 'الرصيد الافتتاحي',
-                helperText: 'الرصيد قبل تسجيل أي حركة. استخدم - للديون مثل البطاقة الائتمانية.',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: switch (_type) {
+                  'financing' => 'المبلغ المستحق عليك حالياً',
+                  'investment' => 'القيمة الحالية للاستثمار',
+                  _ => 'الرصيد الافتتاحي',
+                },
+                helperText: switch (_type) {
+                  'financing' => 'اكتبه موجباً. سجّل المشتريات بالتقسيط مصروفاً من هذا الحساب، والأقساط المدفوعة تحويلاً إليه.',
+                  'investment' => 'المبلغ المستثمر أو قيمة المحفظة اليوم. الإيداع والسحب سجّلهما تحويلاً.',
+                  _ => 'الرصيد قبل تسجيل أي حركة. استخدم - للديون مثل البطاقة الائتمانية.',
+                },
+                helperMaxLines: 3,
+                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
