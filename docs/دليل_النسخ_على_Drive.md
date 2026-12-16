@@ -37,3 +37,11 @@
 النسخة الشخصية كانت متوقّعة بمفتاح تجربة بيتغير مع كل بناء، ودلوقتي بقت بالمفتاح الثابت.
 أول مرة بس هتحتاج تمسح النسخة القديمة من الموبايل قبل ما تنزّل الجديدة، فاعمل الأول **عمل نسخة احتياطية** وابعتها لنفسك،
 وبعد التثبيت استخدم **استرجاع نسخة احتياطية**. بعد كده التحديثات هتنزل فوق بعض عادي.
+
+## الحالة الحالية (اتعمل)
+- المشروع: `gen-lang-client-0214583364` (Default Gemini Project).
+- Drive API متفعّل، و Android client باسم "WaLLIt Android" (`com.wallit.wallit` + SHA-1 بتاع المفتاح الثابت).
+- شاشة الموافقة باسم WaLLIt، بصلاحية `drive.file`، و **In production**.
+- الصفحة الرئيسية وسياسة الخصوصية على Firebase Hosting (موقع `wallit-app-eg`):
+  https://wallit-app-eg.web.app و https://wallit-app-eg.web.app/privacy
+  ملفاتهم في فولدر `site/`، وتترفع بـ `npx firebase-tools deploy --only hosting --project gen-lang-client-0214583364`.
