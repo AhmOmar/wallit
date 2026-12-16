@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:material_ui/material_ui.dart' show Key, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
@@ -21,7 +21,18 @@ void main() {
     });
     await tester.pumpWidget(ChangeNotifierProvider.value(value: state, child: const WallitApp()));
     await tester.pumpAndSettle();
-    expect(find.text('الشهر المالي'), findsOneWidget);
+    expect(find.byKey(const Key('period-dropdown')), findsOneWidget);
+
+    // القائمة المنسدلة بتبدأ من فترة سبتمبر 2026، واختيارها بيغيّر الفترة.
+    await tester.tap(find.byKey(const Key('period-dropdown')));
+    await tester.pumpAndSettle();
+    expect(state.availablePeriods.first.nameMonth, DateTime(2026, 9));
+    await tester.scrollUntilVisible(find.text('سبتمبر ٢٠٢٦'), 100,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.text('أغسطس ٢٠٢٦'), findsNothing);
+    await tester.tap(find.text('سبتمبر ٢٠٢٦'));
+    await tester.pumpAndSettle();
+    expect(state.period.nameMonth, DateTime(2026, 9));
     expect(find.text('حركة جديدة'), findsOneWidget);
 
     await tester.tap(find.text('الحركات'));

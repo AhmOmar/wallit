@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/money.dart';
 import '../../data/models.dart';
+import '../../core/period.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
@@ -32,7 +33,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final startDay = s.settings.monthStartDay;
     var p = s.period;
     final periods = [p];
-    for (var i = 0; i < 5; i++) {
+    final first = FinancialPeriod.first(startDay);
+    for (var i = 0; i < 5 && p.start.isAfter(first.start); i++) {
       p = p.previous(startDay);
       periods.insert(0, p);
     }
@@ -80,7 +82,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     children: [
                       for (final m in months.reversed)
                         ListTile(
-                          title: Text(DateFormat('MMMM yyyy', 'ar').format(m.period.start)),
+                          title: Text(DateFormat('MMMM yyyy', 'ar').format(m.period.nameMonth)),
                           subtitle: Text('دخل ${s.fmt(m.income)} • مصروف ${s.fmt(m.expense)}'),
                           trailing: Text(
                             s.fmt(m.income - m.expense),
@@ -174,7 +176,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               reservedSize: 28,
               getTitlesWidget: (v, meta) => SideTitleWidget(
                 meta: meta,
-                child: Text(DateFormat('MMM', 'ar').format(months[months.length - 1 - v.toInt()].period.start),
+                child: Text(DateFormat('MMM', 'ar').format(months[months.length - 1 - v.toInt()].period.nameMonth),
                     style: theme.textTheme.labelSmall),
               ),
             ),

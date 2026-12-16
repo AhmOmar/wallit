@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/money.dart';
 import '../../core/period.dart';
 import '../../state/app_state.dart';
+import '../widgets/period_header.dart';
 import '../widgets/icon_picker.dart';
 import '../../services/data_tools.dart';
 import 'budgets_screen.dart';
@@ -89,8 +90,8 @@ class MoreScreen extends StatelessWidget {
         ListTile(
           leading: const IconBadge(icon: Icons.date_range, color: Color(0xFFF59E0B)),
           title: const Text('يوم بداية الشهر المالي'),
-          subtitle: Text('مثال: الشهر الحالي من ${sample.start.day}/${sample.start.month} '
-              'إلى ${sample.end.day}/${sample.end.month}. النهاية تُحسب تلقائياً قبل بداية الشهر التالي بيوم.'),
+          subtitle: Text('مثال: فترة ${periodName(sample)} ${periodRange(sample)}. '
+              'الفترة بتتسمّى باسم شهر نهايتها، والنهاية تُحسب تلقائياً قبل بداية الشهر التالي بيوم.'),
           trailing: DropdownButton<int>(
             value: startDay,
             underline: const SizedBox(),

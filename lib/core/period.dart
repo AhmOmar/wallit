@@ -33,6 +33,34 @@ class FinancialPeriod {
     return FinancialPeriod(start, DateTime(end.year, end.month, end.day));
   }
 
+  /// الشهر اللي بتتسمّى بيه الفترة = شهر نهايتها.
+  /// مثلاً من 25 ديسمبر 2026 إلى 24 يناير 2027 اسمها "يناير 2027".
+  DateTime get nameMonth => DateTime(end.year, end.month);
+
+  /// أول فترة في التطبيق: فترة سبتمبر 2026 (اللي بتنتهي في سبتمبر 2026).
+  static final DateTime firstMonth = DateTime(2026, 9);
+
+  /// أول فترة مالية متاحة حسب يوم البداية.
+  static FinancialPeriod first(int startDay) => forDate(firstMonth, startDay);
+
+  /// كل الفترات من فترة سبتمبر 2026 لحد [last] (شامل)، من الأقدم للأحدث.
+  static List<FinancialPeriod> range(int startDay, FinancialPeriod last) {
+    final out = <FinancialPeriod>[];
+    var p = first(startDay);
+    while (!p.start.isAfter(last.start)) {
+      out.add(p);
+      p = p.next(startDay);
+    }
+    return out;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is FinancialPeriod && other.start == start && other.end == end;
+
+  @override
+  int get hashCode => Object.hash(start, end);
+
   FinancialPeriod previous(int startDay) =>
       forDate(start.subtract(const Duration(days: 1)), startDay);
 
