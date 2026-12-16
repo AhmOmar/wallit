@@ -60,6 +60,13 @@ android {
             signingConfig = if (keystorePropertiesFile.exists())
                 signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
+        // النسخة الشخصية (profile) بنفس المفتاح الثابت: ربط Google Drive بيتعرف على التطبيق
+        // من بصمة المفتاح (SHA-1)، ومفتاح التجربة بيتغير مع كل بناء على GitHub.
+        configureEach {
+            if (name == "profile" && keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
     }
 }
 
@@ -76,4 +83,7 @@ flutter {
 dependencies {
     // ثيم AppCompat مطلوب لنافذة البصمة على أندرويد 8 وأقدم
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // النسخ الاحتياطي التلقائي: جدولة في الخلفية والرفع على Google Drive
+    implementation("androidx.work:work-runtime:2.10.1")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
 }

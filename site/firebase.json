@@ -1,0 +1,8 @@
+{
+  "hosting": {
+    "site": "wallit-app-eg",
+    "public": "public",
+    "cleanUrls": true,
+    "ignore": ["firebase.json", "**/.*"]
+  }
+}
