@@ -38,4 +38,24 @@ void main() {
     expect(Money.parse('abc'), isNull);
     expect(Money.fromMinor(1500), 1.5);
   });
+
+  test('اسم الفترة = شهر نهايتها', () {
+    final p = FinancialPeriod.forDate(DateTime(2026, 12, 30), 25);
+    expect(p.start, DateTime(2026, 12, 25));
+    expect(p.end, DateTime(2027, 1, 24));
+    expect(p.nameMonth, DateTime(2027, 1));
+    expect(FinancialPeriod.forDate(DateTime(2026, 9, 10), 1).nameMonth, DateTime(2026, 9));
+  });
+
+  test('أول فترة في التطبيق هي فترة سبتمبر 2026', () {
+    for (final day in [1, 2, 10, 25, 31]) {
+      final first = FinancialPeriod.first(day);
+      expect(first.nameMonth, DateTime(2026, 9), reason: 'startDay=$day');
+      expect(first.previous(day).nameMonth, DateTime(2026, 8));
+    }
+    final list = FinancialPeriod.range(25, FinancialPeriod.forDate(DateTime(2027, 1, 1), 25));
+    expect(list.map((p) => p.nameMonth.month).toList(), [9, 10, 11, 12, 1]);
+    expect(list.first.start, DateTime(2026, 8, 25));
+    expect(list.last.end, DateTime(2027, 1, 24));
+  });
 }

@@ -46,7 +46,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> init() async {
     settings = await repo.getSettings();
-    period = FinancialPeriod.forDate(DateTime.now(), settings.monthStartDay);
+    period = _currentPeriod(settings.monthStartDay);
     await repo.generateReminders();
     await refresh();
   }
@@ -84,19 +84,44 @@ class AppState extends ChangeNotifier {
   List<Reminder> get overdue =>
       openReminders.where((r) => r.statusOn(DateTime.now()) == ReminderStatus.overdue).toList();
 
+  /// الفترة الحالية، بس مش قبل أول فترة في التطبيق (سبتمبر 2026).
+  static FinancialPeriod _currentPeriod(int startDay) {
+    final now = FinancialPeriod.forDate(DateTime.now(), startDay);
+    final first = FinancialPeriod.first(startDay);
+    return now.start.isBefore(first.start) ? first : now;
+  }
+
+  /// الفترات اللي تظهر في القائمة المنسدلة: من فترة سبتمبر 2026 لحد الفترة الجاية.
+  List<FinancialPeriod> get availablePeriods {
+    final startDay = settings.monthStartDay;
+    var last = _currentPeriod(startDay).next(startDay);
+    if (period.start.isAfter(last.start)) last = period;
+    return FinancialPeriod.range(startDay, last);
+  }
+
+  bool get canGoPrevious => period.start.isAfter(FinancialPeriod.first(settings.monthStartDay).start);
+  bool get canGoNext => period != availablePeriods.last;
+
+  Future<void> goToPeriod(FinancialPeriod p) async {
+    period = p;
+    await refresh();
+  }
+
   Future<void> goToPreviousPeriod() async {
+    if (!canGoPrevious) return;
     period = period.previous(settings.monthStartDay);
     await refresh();
   }
 
   Future<void> goToNextPeriod() async {
+    if (!canGoNext) return;
     period = period.next(settings.monthStartDay);
     await refresh();
   }
 
   Future<void> setMonthStartDay(int day) async {
     await repo.updateSettings(monthStartDay: day);
-    period = FinancialPeriod.forDate(DateTime.now(), day);
+    period = _currentPeriod(day);
     await refresh();
   }
 
