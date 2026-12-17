@@ -1,7 +1,10 @@
 package com.wallit.wallit
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.provider.Settings
+import android.provider.Telephony
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -17,6 +20,43 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterFragmentActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private var pendingConnect: MethodChannel.Result? = null
+    private var pendingSmsPermission: MethodChannel.Result? = null
+
+    // صلاحية قراءة رسايل البنوك (نسخ البيع المباشر والشخصية بس، نسخة Google Play مبتطلبهاش).
+    private val smsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pendingSmsPermission?.success(granted)
+        pendingSmsPermission = null
+    }
+
+    private fun smsDeclared(): Boolean = try {
+        packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains(Manifest.permission.READ_SMS) == true
+    } catch (e: Exception) {
+        false
+    }
+
+    private fun smsGranted() = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+
+    /// رسايل الوارد من [since] (ملي ثانية)، الأحدث أولاً، بحد أقصى [limit].
+    private fun readInbox(since: Long, limit: Int): List<Map<String, Any>> {
+        val out = ArrayList<Map<String, Any>>()
+        contentResolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+            "${Telephony.Sms.DATE} > ?",
+            arrayOf(since.toString()),
+            "${Telephony.Sms.DATE} DESC",
+        )?.use { c ->
+            while (c.moveToNext() && out.size < limit) {
+                out.add(mapOf(
+                    "sender" to (c.getString(0) ?: ""),
+                    "body" to (c.getString(1) ?: ""),
+                    "date" to c.getLong(2),
+                ))
+            }
+        }
+        return out
+    }
 
     // شاشة جوجل اللي بتطلب موافقة المستخدم على رفع النسخ على Drive (أول مرة بس).
     private val consent = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
@@ -71,6 +111,33 @@ class MainActivity : FlutterFragmentActivity() {
                 result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))
             } else {
                 result.notImplemented()
+            }
+        }
+
+        MethodChannel(messenger, "wallit/sms").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "status" -> result.success(mapOf("supported" to smsDeclared(), "granted" to smsGranted()))
+                "requestPermission" -> {
+                    if (!smsDeclared()) return@setMethodCallHandler result.success(false)
+                    if (smsGranted()) return@setMethodCallHandler result.success(true)
+                    pendingSmsPermission?.success(false)
+                    pendingSmsPermission = result
+                    smsPermission.launch(Manifest.permission.READ_SMS)
+                }
+                "inbox" -> {
+                    if (!smsGranted()) return@setMethodCallHandler result.error("sms", "مفيش صلاحية قراءة الرسايل", null)
+                    val since = (call.argument<Number>("since") ?: 0).toLong()
+                    val limit = call.argument<Int>("limit") ?: 2000
+                    io.execute {
+                        try {
+                            val list = readInbox(since, limit)
+                            runOnUiThread { result.success(list) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("sms", e.message ?: "تعذر قراءة الرسايل", null) }
+                        }
+                    }
+                }
+                else -> result.notImplemented()
             }
         }
 

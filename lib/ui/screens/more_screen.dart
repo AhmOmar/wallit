@@ -17,6 +17,7 @@ import 'license_screen.dart';
 import 'paywall_screen.dart';
 import 'reports_screen.dart';
 import 'savings_assets_screen.dart';
+import 'sms_imports_screen.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -36,6 +37,14 @@ class MoreScreen extends StatelessWidget {
               ? (s.billing.inTrial ? 'أنت في فترة التجربة المجانية' : 'اشتراكك فعّال')
               : 'ابدأ تجربتك المجانية 7 أيام'),
           onTap: () => s.billing is DirectBilling ? openLicenseScreen(context) : openPaywall(context),
+        ),
+        ListTile(
+          leading: const IconBadge(icon: Icons.sms_outlined, color: Color(0xFF14B8A6)),
+          title: const Text('عمليات من رسايل البنوك'),
+          subtitle: Text(s.pendingImports > 0
+              ? '${s.pendingImports} عملية مستنية تأكيدك'
+              : 'التطبيق يقرا رسايل البنك ويجهزلك العملية'),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsImportsScreen())),
         ),
         ListTile(
           leading: const IconBadge(icon: Icons.donut_large, color: Color(0xFFF97316)),

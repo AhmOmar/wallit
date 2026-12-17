@@ -10,12 +10,26 @@ import 'budgets_screen.dart';
 
 /// إضافة حركة جديدة (دخل، مصروف، تحويل) أو تعديل حركة موجودة عند تمرير [existing].
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key, this.existing, this.initialAccountId, this.initialToAccountId, this.initialType});
+  const AddTransactionScreen({
+    super.key,
+    this.existing,
+    this.initialAccountId,
+    this.initialToAccountId,
+    this.initialType,
+    this.fromSms,
+    this.initialCategoryId,
+    this.initialItemId,
+  });
 
   final TransactionRecord? existing;
   final int? initialAccountId;
   final int? initialToAccountId;
   final TxType? initialType;
+
+  /// تأكيد عملية من رسالة بنك: المبلغ والتاريخ والملاحظة متعبيين منها، والحفظ بيربطها بالرسالة.
+  final SmsImport? fromSms;
+  final int? initialCategoryId;
+  final int? initialItemId;
 
   /// قيمة "مصدر خارجي" في قائمة "من حساب" (معرّفات الحسابات تبدأ من 1).
   static const externalSource = 0;
@@ -33,6 +47,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   int? _accountId;
   int? _toAccountId;
   DateTime _date = DateTime.now();
+  bool _rememberLast4 = true;
 
   bool get _isEdit => widget.existing != null;
   bool get _isSaving => _type == TxType.saving;
@@ -61,6 +76,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           candidates.where((a) => a.id == s.settings.defaultAccountId).firstOrNull?.id ??
           candidates.firstOrNull?.id ??
           (s.accounts.isEmpty ? null : s.accounts.first.id);
+      final sms = widget.fromSms;
+      if (sms != null) {
+        _amount.text = _plain(sms.amount);
+        _date = sms.receivedAt;
+        _note.text = sms.merchant ?? '';
+      }
+      _category = s.categoryById(widget.initialCategoryId);
+      _item = _category?.items.where((i) => i.id == widget.initialItemId).firstOrNull;
     }
   }
 
@@ -92,7 +115,21 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final isTransfer = _type == TxType.transfer;
     // مصدر خارجي يتخزن حساب مصدر فاضي.
     final accountId = _isExternal ? null : _accountId;
-    if (_isEdit) {
+    final sms = widget.fromSms;
+    if (sms != null) {
+      await s.run((r) => r.confirmImport(
+            sms.id,
+            type: _type,
+            amount: amount,
+            date: _date,
+            accountId: accountId,
+            toAccountId: isTransfer ? _toAccountId : null,
+            categoryId: isTransfer ? null : _category?.id,
+            itemId: isTransfer ? null : _item?.id,
+            note: _note.text,
+            rememberLast4: _rememberLast4,
+          ));
+    } else if (_isEdit) {
       await s.run((r) => r.updateTransaction(
             widget.existing!.id,
             type: _type,
@@ -173,7 +210,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEdit ? 'تعديل الحركة' : 'حركة جديدة'),
+        title: Text(_isEdit ? 'تعديل الحركة' : (widget.fromSms != null ? 'تأكيد عملية من رسالة' : 'حركة جديدة')),
         actions: [
           if (_isEdit) IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline), onPressed: _delete),
         ],
@@ -181,6 +218,32 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.fromSms case final sms?)
+            Card(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('رسالة من ${sms.bank ?? sms.sender}', style: theme.textTheme.labelLarge),
+                    const SizedBox(height: 4),
+                    Text(sms.body, style: theme.textTheme.bodySmall),
+                    if (sms.last4 != null && sms.accountId == null) ...[
+                      const SizedBox(height: 4),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: _rememberLast4,
+                        onChanged: (v) => setState(() => _rememberLast4 = v ?? true),
+                        title: Text('اربط الكارت المنتهي بـ ${sms.last4} بالحساب اللي هختاره'),
+                        subtitle: const Text('الرسايل الجاية من الكارت ده تتطابق لوحدها'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
           if (_isSaving)
             const Card(child: ListTile(leading: Icon(Icons.savings_outlined), title: Text('إيداع في هدف ادخار')))
           else

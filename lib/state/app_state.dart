@@ -5,6 +5,7 @@ import '../core/period.dart';
 import '../data/finance_repository.dart';
 import '../billing/billing.dart';
 import '../data/models.dart';
+import '../services/bank_sms_parser.dart';
 
 /// حالة التطبيق المشتركة بين الشاشات.
 /// يُرمى عند محاولة إضافة أو تعديل بيانات بدون اشتراك فعّال.
@@ -42,6 +43,9 @@ class AppState extends ChangeNotifier {
   PeriodSummary? summary;
   List<TransactionRecord> transactions = [];
   List<Reminder> openReminders = [];
+
+  /// عمليات من رسايل البنوك مستنية تأكيد.
+  int pendingImports = 0;
   bool loading = true;
 
   Future<void> init() async {
@@ -61,6 +65,7 @@ class AppState extends ChangeNotifier {
     summary = await repo.getSummary(period);
     transactions = await repo.getTransactions(period);
     openReminders = await repo.getOpenReminders();
+    pendingImports = await repo.pendingImportCount();
     loading = false;
     notifyListeners();
   }
@@ -147,6 +152,16 @@ class AppState extends ChangeNotifier {
   Future<void> setCurrency(String code) async {
     await repo.updateSettings(currencyCode: code);
     await refresh();
+  }
+
+  /// يقرا رسايل البنوك الجديدة عن طريق [reader] ويحفظ العمليات مستنية التأكيد.
+  /// القراءة مش تعديل في بيانات المستخدم فمش محتاجة اشتراك، التأكيد بس هو اللي محتاجه.
+  Future<int> importSms(Future<List<RawSms>> Function(DateTime since) reader, {DateTime? now}) async {
+    final since = await repo.lastImportedSmsAt() ??
+        (now ?? DateTime.now()).subtract(const Duration(days: 45));
+    final added = await repo.importSms(await reader(since));
+    await refresh();
+    return added;
   }
 
   /// غلاف عام: ينفّذ عملية على قاعدة البيانات ثم يحدّث الشاشات.

@@ -15,6 +15,7 @@ import 'billing/revenuecat_billing.dart';
 import 'data/app_database.dart';
 import 'data/finance_repository.dart';
 import 'services/auto_backup.dart';
+import 'services/sms_inbox.dart';
 import 'state/app_state.dart';
 import 'ui/screens/home_shell.dart';
 import 'ui/screens/license_screen.dart';
@@ -67,7 +68,15 @@ Future<void> main() async {
   await state.init();
   // النسخ التلقائي: لو ميعاد نسخة فات والموبايل مكانش شغّلها، تتعمل دلوقتي في الخلفية.
   AutoBackup.onAppStart(db.path);
+  // رسايل البنوك الجديدة تتقري في الخلفية لو المستخدم سمح قبل كده.
+  _scanSmsInBackground(state);
   runApp(ChangeNotifierProvider.value(value: state, child: const WallitApp()));
+}
+
+Future<void> _scanSmsInBackground(AppState state) async {
+  try {
+    if ((await SmsInbox.status()).granted) await state.importSms((since) => SmsInbox.read(since: since));
+  } catch (_) {}
 }
 
 class WallitApp extends StatelessWidget {
