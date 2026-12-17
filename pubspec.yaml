@@ -52,6 +52,8 @@ dependencies:
   pointycastle: ^4.0.0
   http: ^1.7.0
   shared_preferences: ^2.5.6
+  google_mlkit_text_recognition: ^1.0.3
+  image_picker: ^1.2.4
 dev_dependencies:
   flutter_test:
     sdk: flutter

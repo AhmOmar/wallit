@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/money.dart';
 import '../../data/models.dart';
+import '../../services/receipt_scanner.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'budgets_screen.dart';
@@ -171,6 +172,47 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   bool get _isExternal => _accountId == AddTransactionScreen.externalSource;
 
+  /// يصوّر الإيصال ويملا المبلغ والتاريخ والملاحظة (اسم المحل) باللي اتقرا.
+  Future<void> _scanReceipt() async {
+    final fromCamera = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('صوّر الإيصال'),
+            onTap: () => Navigator.pop(c, true),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('اختار صورة من المعرض'),
+            onTap: () => Navigator.pop(c, false),
+          ),
+        ]),
+      ),
+    );
+    if (fromCamera == null) return;
+    try {
+      final r = await ReceiptScanner.scan(fromCamera: fromCamera);
+      if (r == null || !mounted) return;
+      if (r.isEmpty) return _snack('مقدرتش أقرا الإيصال، جرّب صورة أوضح');
+      setState(() {
+        if (r.amount != null) _amount.text = _plain(r.amount!);
+        if (r.date != null) _date = r.date!;
+        if (r.merchant != null && _note.text.trim().isEmpty) _note.text = r.merchant!;
+        if (_type != TxType.expense && !_isSaving) {
+          _type = TxType.expense;
+          _category = null;
+          _item = null;
+        }
+      });
+      _snack(r.amount == null ? 'مالقيتش الإجمالي، اكتبه بإيدك' : 'اتملت البيانات من الإيصال، راجعها واختار الفئة');
+    } catch (_) {
+      _snack('تعذر قراءة الإيصال');
+    }
+  }
+
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
   Widget _accountPicker(AppState s, String label, int? value, ValueChanged<int?> onChanged, {bool allowExternal = false}) =>
@@ -212,6 +254,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       appBar: AppBar(
         title: Text(_isEdit ? 'تعديل الحركة' : (widget.fromSms != null ? 'تأكيد عملية من رسالة' : 'حركة جديدة')),
         actions: [
+          if (!_isEdit && widget.fromSms == null && ReceiptScanner.supported)
+            IconButton(tooltip: 'من صورة الإيصال', icon: const Icon(Icons.document_scanner_outlined), onPressed: _scanReceipt),
           if (_isEdit) IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline), onPressed: _delete),
         ],
       ),
