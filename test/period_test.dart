@@ -58,4 +58,26 @@ void main() {
     expect(list.first.start, DateTime(2026, 8, 25));
     expect(list.last.end, DateTime(2027, 1, 24));
   });
+
+  group('شهور التقارير', () {
+    FinancialPeriod m(int y, int mo) => FinancialPeriod.forDate(DateTime(y, mo, 15), 1);
+    List<int> months(List<FinancialPeriod> ps) => ps.map((p) => p.nameMonth.month).toList();
+
+    test('لما المختار سبتمبر، بنكمّل بالشهور اللي بعده لحد الشهر الحالي', () {
+      final w = FinancialPeriod.reportWindow(1, m(2026, 9), m(2026, 12));
+      expect(months(w), [9, 10, 11, 12]);
+    });
+
+    test('بتنتهي عند الشهر المختار لو قبله شهور كفاية', () {
+      final w = FinancialPeriod.reportWindow(1, m(2027, 5), m(2027, 8));
+      expect(w.length, 6);
+      expect(w.first, m(2026, 12));
+      expect(w.last, m(2027, 5));
+    });
+
+    test('شهر مختار في المستقبل بيظهر برضه', () {
+      final w = FinancialPeriod.reportWindow(1, m(2027, 1), m(2026, 12));
+      expect(months(w), [9, 10, 11, 12, 1]);
+    });
+  });
 }

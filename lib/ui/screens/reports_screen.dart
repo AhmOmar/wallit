@@ -11,7 +11,7 @@ import '../theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 
-/// التقارير: مقارنة الدخل والمصروف لآخر 6 شهور مالية، والمتوسطات، وأعلى فئات المصروف.
+/// التقارير: مقارنة الدخل والمصروف لحد 6 شهور مالية حوالين الشهر المختار، والمتوسطات، وأعلى فئات المصروف.
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
@@ -21,30 +21,22 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   List<MonthTotals>? _months;
+  FinancialPeriod? _loadedFor;
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final s = context.read<AppState>();
+  Future<void> _load(AppState s) async {
     final startDay = s.settings.monthStartDay;
-    var p = s.period;
-    final periods = [p];
-    final first = FinancialPeriod.first(startDay);
-    for (var i = 0; i < 5 && p.start.isAfter(first.start); i++) {
-      p = p.previous(startDay);
-      periods.insert(0, p);
-    }
+    final selected = s.period;
+    _loadedFor = selected;
+    final latest = FinancialPeriod.forDate(DateTime.now(), startDay);
+    final periods = FinancialPeriod.reportWindow(startDay, selected, latest);
     final m = await s.repo.monthlyTotals(periods);
-    if (mounted) setState(() => _months = m);
+    if (mounted && _loadedFor == selected) setState(() => _months = m);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
+    if (_loadedFor != s.period) _load(s);
     final months = _months;
     final theme = Theme.of(context);
     return Scaffold(
@@ -62,7 +54,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('الدخل والمصروف آخر 6 شهور',
+                        Text('الدخل والمصروف شهريًا',
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 8),
                         const Row(children: [
@@ -82,6 +74,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     children: [
                       for (final m in months.reversed)
                         ListTile(
+                          selected: m.period == s.period,
                           title: Text(DateFormat('MMMM yyyy', 'ar').format(m.period.nameMonth)),
                           subtitle: Text('دخل ${s.fmt(m.income)} • مصروف ${s.fmt(m.expense)}'),
                           trailing: Text(
@@ -103,7 +96,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                          child: Text('أعلى المصروفات هذا الشهر',
+                          child: Text('أعلى المصروفات في ${DateFormat('MMMM', 'ar').format(s.period.nameMonth)}',
                               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                         ),
                         for (final c in s.summary!.expenseByCategory.take(5))

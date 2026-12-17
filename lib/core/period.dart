@@ -54,6 +54,24 @@ class FinancialPeriod {
     return out;
   }
 
+  /// شهور التقارير: لحد [count] فترة فيها [selected]، وتنتهي عنده لو فيه شهور كفاية قبله.
+  /// لو الشهور اللي قبله أقل (زي سبتمبر 2026)، بنكمّل بالشهور اللي بعده لحد [latest].
+  static List<FinancialPeriod> reportWindow(
+    int startDay,
+    FinancialPeriod selected,
+    FinancialPeriod latest, {
+    int count = 6,
+  }) {
+    final last = selected.start.isAfter(latest.start) ? selected : latest;
+    final all = range(startDay, last);
+    var idx = all.indexOf(selected);
+    if (idx < 0) idx = all.length - 1;
+    var end = idx + 1;
+    final start = (end - count).clamp(0, all.length);
+    if (end - start < count) end = (start + count).clamp(0, all.length);
+    return all.sublist(start, end);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is FinancialPeriod && other.start == start && other.end == end;
