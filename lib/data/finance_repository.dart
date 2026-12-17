@@ -396,6 +396,47 @@ class FinanceRepository {
     return rows.map(TransactionRecord.fromMap).toList();
   }
 
+  /// الحركات السابقة مجمّعة (نفس الوصف والفئة والبند والحساب) للإكمال التلقائي في إضافة حركة.
+  /// من آخر [scan] حركة، والأحدث بيحدد المبلغ المقترح.
+  Future<List<TxTemplate>> transactionTemplates({int scan = 1500}) async {
+    final rows = await _db.rawQuery('''
+      $_txSelect
+      WHERE t.type IN ('income','expense','transfer')
+      ORDER BY t.date DESC, t.id DESC
+      LIMIT $scan
+    ''');
+    final groups = <String, List<TransactionRecord>>{};
+    for (final t in rows.map(TransactionRecord.fromMap)) {
+      final label = t.note ?? t.itemName ?? t.categoryName;
+      if (label == null || label.trim().isEmpty) continue;
+      final key = [t.type.name, TxTemplate.fold(label), t.categoryId, t.itemId, t.accountId, t.toAccountId].join('|');
+      groups.putIfAbsent(key, () => []).add(t);
+    }
+    return [
+      for (final list in groups.values)
+        TxTemplate(
+          label: (list.first.note ?? list.first.itemName ?? list.first.categoryName)!.trim(),
+          type: list.first.type,
+          amount: list.first.amount,
+          count: list.length,
+          lastDate: list.first.date,
+          note: list.first.note,
+          categoryId: list.first.categoryId,
+          itemId: list.first.itemId,
+          accountId: list.first.accountId,
+          toAccountId: list.first.toAccountId,
+          detail: [
+            if (list.first.type == TxType.transfer)
+              '${list.first.accountName ?? 'مصدر خارجي'} ← ${list.first.toAccountName ?? '؟'}'
+            else ...[
+              if (list.first.note != null) list.first.itemName ?? list.first.categoryName,
+              list.first.accountName,
+            ],
+          ].whereType<String>().join(' • '),
+        ),
+    ];
+  }
+
   /// إجمالي الدخل والمصروف لعدة فترات (للتقارير).
   Future<List<MonthTotals>> monthlyTotals(List<FinancialPeriod> periods) async {
     final out = <MonthTotals>[];

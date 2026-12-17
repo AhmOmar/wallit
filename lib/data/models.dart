@@ -471,6 +471,73 @@ class MonthTotals {
   const MonthTotals(this.period, this.income, this.expense);
 }
 
+/// حركة سابقة تتقترح وانت بتكتب: اختيارها يملا النوع والفئة والبند والحساب والمبلغ.
+class TxTemplate {
+  const TxTemplate({
+    required this.label,
+    required this.type,
+    required this.amount,
+    required this.count,
+    required this.lastDate,
+    this.note,
+    this.categoryId,
+    this.itemId,
+    this.accountId,
+    this.toAccountId,
+    this.detail,
+  });
+
+  /// اللي بيظهر في الاقتراح: الملاحظة، أو البند، أو الفئة.
+  final String label;
+  final TxType type;
+
+  /// مبلغ آخر مرة.
+  final int amount;
+  final int count;
+  final DateTime lastDate;
+  final String? note;
+  final int? categoryId;
+  final int? itemId;
+  final int? accountId;
+  final int? toAccountId;
+
+  /// سطر توضيحي: الفئة/البند والحساب.
+  final String? detail;
+
+  /// تطبيع للبحث العربي: أ إ آ ← ا، ة ← ه، ى ← ي، من غير تشكيل.
+  static String fold(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp('[أإآٱ]'), 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي')
+      .replaceAll(RegExp('[\u064B-\u0652\u0640]'), '')
+      .trim();
+
+  /// اقتراحات للنص [query]: اللي بيبدأ بيه الأول، وبعدين الأكتر استخداماً والأحدث.
+  static List<TxTemplate> match(List<TxTemplate> all, String query, {int limit = 6}) {
+    final q = fold(query);
+    if (q.isEmpty) return const [];
+    final hits = <(int, TxTemplate)>[];
+    for (final t in all) {
+      final words = fold('${t.label} ${t.detail ?? ''}');
+      final label = fold(t.label);
+      if (label.startsWith(q)) {
+        hits.add((0, t));
+      } else if (label.split(' ').any((w) => w.startsWith(q))) {
+        hits.add((1, t));
+      } else if (words.contains(q)) {
+        hits.add((2, t));
+      }
+    }
+    hits.sort((a, b) {
+      if (a.$1 != b.$1) return a.$1 - b.$1;
+      if (a.$2.count != b.$2.count) return b.$2.count - a.$2.count;
+      return b.$2.lastDate.compareTo(a.$2.lastDate);
+    });
+    return hits.take(limit).map((h) => h.$2).toList();
+  }
+}
+
 /// معايير البحث في الحركات. كل الحقول اختيارية.
 class TxFilter {
   final String query;
