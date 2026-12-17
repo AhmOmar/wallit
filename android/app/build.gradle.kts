@@ -1,5 +1,6 @@
 import java.util.Properties
 import java.io.FileInputStream
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -18,7 +19,7 @@ if (keystorePropertiesFile.exists()) {
 // للتطبيقات اللي مش تطبيق الرسايل الافتراضي، فبنشيلها من النسخة دي بس. نسخ البيع المباشر والشخصية بتقرا رسايل البنوك.
 val dartDefines: List<String> = (project.findProperty("dart-defines") as String?).orEmpty()
     .split(",").filter { it.isNotBlank() }
-    .map { String(java.util.Base64.getDecoder().decode(it)) }
+    .map { String(Base64.getDecoder().decode(it)) }
 val isPlayStoreBuild = dartDefines.any { it.startsWith("RC_ANDROID_KEY=") && it.length > "RC_ANDROID_KEY=".length }
 
 android {
