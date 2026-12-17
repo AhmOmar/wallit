@@ -162,6 +162,10 @@ class BankSmsParser {
     return b.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
+  /// زي [normalize] بس بيحافظ على السطور ويشيل الفاضي منها.
+  static List<String> normalizeLines(String s) =>
+      s.split(RegExp(r'\r?\n')).map(normalize).where((l) => l.isNotEmpty).toList();
+
   static int? _toMinor(String raw) {
     final v = double.tryParse(raw.replaceAll(',', ''));
     if (v == null || v <= 0) return null;
