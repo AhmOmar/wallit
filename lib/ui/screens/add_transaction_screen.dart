@@ -155,10 +155,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           ));
     }
     if (!mounted) return;
-    final alert = _type == TxType.expense ? budgetAlertFor(s, _category?.id) : null;
+    final alert = [
+      if (_type == TxType.expense) budgetAlertFor(s, _category?.id),
+      // مصروف على كارت ائتمان أو تطبيق تمويل: نحذّر لو قرّب من الحد.
+      if (_type == TxType.expense)
+        if (s.accountById(accountId) case final a?)
+          if (s.creditAlert(a) case final c?) 'تنبيه: ${c.message}',
+    ].whereType<String>().join('\n');
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context, true);
-    if (alert != null) {
+    if (alert.isNotEmpty) {
       messenger.showSnackBar(SnackBar(content: Text(alert), backgroundColor: const Color(0xFFB45309)));
     }
   }

@@ -53,6 +53,26 @@ class DashboardScreen extends StatelessWidget {
                 subtitle: Text(overdue.map((r) => r.billName).join('، ')),
               ),
             ),
+          for (final alert in s.alerts)
+            Card(
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              color: (alert.severe ? AppColors.expense : const Color(0xFFF59E0B)).withValues(alpha: 0.1),
+              child: ListTile(
+                leading: IconBadge(
+                  icon: alert.accountId != null ? Icons.credit_card : Icons.donut_large,
+                  color: alert.severe ? AppColors.expense : const Color(0xFFF59E0B),
+                ),
+                title: Text(alert.message),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        alert.accountId != null ? AccountDetailScreen(alert.accountId!) : const BudgetsScreen(),
+                  ),
+                ),
+              ),
+            ),
           if (s.pendingImports > 0)
             Card(
               margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),

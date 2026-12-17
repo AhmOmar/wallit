@@ -14,6 +14,17 @@ class PremiumRequired implements Exception {
   const PremiumRequired();
 }
 
+/// تنبيه يظهر في الرئيسية وبعد تسجيل مصروف.
+class AppAlert {
+  const AppAlert(this.message, {this.severe = false, this.categoryId, this.accountId});
+  final String message;
+
+  /// اتخطى الحد (مش بس قرّب).
+  final bool severe;
+  final int? categoryId;
+  final int? accountId;
+}
+
 class AppState extends ChangeNotifier {
   AppState(this.repo, {Billing? billing}) : billing = billing ?? FreeBilling() {
     this.billing.addListener(notifyListeners);
@@ -94,6 +105,29 @@ class AppState extends ChangeNotifier {
         final c = creditOf(a);
         return a.isLiability && (c.isNear || c.isOver);
       }).toList();
+
+  /// تنبيهات الشاشة الرئيسية: ميزانيات قرّبت (80%) أو اتخطت، وحسابات دين قرّبت من حدها أو عدّته.
+  List<AppAlert> get alerts => [
+        for (final b in budgets)
+          if (b.isOver)
+            AppAlert('تجاوزت ميزانية ${b.name} بـ ${fmt(-b.remaining)}', severe: true, categoryId: b.categoryId)
+          else if (b.isNear)
+            AppAlert('استهلكت ${(b.ratio * 100).round()}% من ميزانية ${b.name}، فاضل ${fmt(b.remaining)}',
+                categoryId: b.categoryId),
+        for (final a in creditWarnings) creditAlert(a)!,
+      ];
+
+  /// تنبيه حد ائتماني لحساب، أو null لو بعيد عن الحد.
+  AppAlert? creditAlert(Account a) {
+    final c = creditOf(a);
+    if (!a.isLiability) return null;
+    if (c.isOver) return AppAlert('${a.name} عدّى الحد الائتماني بـ ${fmt(-c.available!)}', severe: true, accountId: a.id);
+    if (c.isNear) {
+      return AppAlert('${a.name} استخدمت ${(c.ratio * 100).round()}% من الحد، المتاح ${fmt(c.available!)}',
+          accountId: a.id);
+    }
+    return null;
+  }
 
   Account? accountById(int? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   Category? categoryById(int? id) => id == null ? null : categories.where((c) => c.id == id).firstOrNull;
