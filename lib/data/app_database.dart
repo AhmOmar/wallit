@@ -11,7 +11,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -69,7 +69,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -99,6 +99,11 @@ class AppDatabase {
     }
     if (from < 6) {
       for (final sql in migrationV6) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 7) {
+      for (final sql in migrationV7) {
         await db.execute(sql);
       }
     }
@@ -228,6 +233,15 @@ const migrationV6 = <String>[
     created_at TEXT NOT NULL
   )''',
   'CREATE INDEX idx_sms_status ON sms_imports(status, received_at)',
+];
+
+/// الإصدار 7: الاقتراحات اللي المستخدم قال عليها "مش دلوقتي" (زي مصروف متكرر مش عايزه فاتورة).
+const migrationV7 = <String>[
+  '''
+  CREATE TABLE dismissed_suggestions (
+    key TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+  )''',
 ];
 
 /// بنية الجداول - الإصدار 1.
