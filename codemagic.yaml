@@ -21,6 +21,7 @@ workflows:
       app_store_connect: WaLLIt ASC Key # اسم مفتاح API الذي تضيفه في إعدادات Codemagic
     environment:
       flutter: stable
+      java: 21
       xcode: latest
       cocoapods: default
       ios_signing:
@@ -58,6 +59,7 @@ workflows:
     instance_type: linux_x2
     environment:
       flutter: stable
+      java: 21
       android_signing:
         - wallit_upload_key # اسم ملف المفتاح الذي ترفعه في Codemagic > Code signing
       groups:
@@ -94,6 +96,7 @@ workflows:
     instance_type: linux_x2
     environment:
       flutter: stable
+      java: 21
       android_signing:
         - wallit_upload_key
       groups:
