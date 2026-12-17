@@ -84,7 +84,7 @@ class BankSmsParser {
 
   // رسايل مش عمليات: أكواد تحقق، عمليات مرفوضة، إعلانات.
   static final _ignore = RegExp(
-    r'\b(otp|one[- ]time|verification|password|passcode|declined|unsuccessful|failed|insufficient|offer|promo|win)\b'
+    r'\b(otp|one[- ]time|verification|password|passcode|declined|rejected|unsuccessful|failed|insufficient|offer|promo|win)\b'
     r'|رمز التحقق|كود التفعيل|كلمة السر|كلمة المرور|الرقم السري|مرفوضة|رفض|لم تتم|غير ناجحة|عرض خاص|خصم \d+ ?%|اكسب',
     caseSensitive: false,
   );
@@ -103,7 +103,7 @@ class BankSmsParser {
   );
 
   static final _last4 = RegExp(
-    r'(?:[*xX#•]{1,}\s?|ending(?:\s+(?:with|in))?\s*|ends\s+with\s*|المنتهي(?:ة)?\s*(?:ب|بـ|برقم)?\s*|رقم\s*[*xX#]*\s*)([0-9]{4})(?![0-9])',
+    r'(?:[*xX#•]+[-\s]?|(?:card/account|card|account|a/c|حساب|بطاقة)\s+|ending(?:\s+(?:with|in))?\s*|ends\s+with\s*|المنتهي(?:ة)?\s*(?:ب|بـ|برقم)?\s*|رقم\s*[*xX#]*\s*)([0-9]{4})(?![0-9])',
     caseSensitive: false,
   );
 
@@ -118,13 +118,35 @@ class BankSmsParser {
     caseSensitive: false,
   );
 
-  static final _merchant = RegExp(
-    r'(?:\bat\b|\bfrom\b|لدى|لدي|عند|في محل|من محل|\bto\b|إلى|الى)\s+'
-    r'([A-Za-z0-9\u0600-\u06FF][A-Za-z0-9\u0600-\u06FF &.\x27*_/-]{1,40}?)'
-    r'(?=\s+(?:on|at|in|dated|ref|has|was|is|for|using|with|بتاريخ|يوم|في|الساعة|رصيد|الرصيد|المتاح|avail\w*|balance|بمبلغ)(?:\s|$|[.,،])'
-    r'|\s*[.,،;:]\s|\s*[.,،;:]?$|\s+[0-9]{1,2}[/-])',
-    caseSensitive: false,
-  );
+  // ¦ = فاصل بين حقول الرسالة (البنوك بتحط مسافات كتير بين اسم المحل والمدينة).
+  static const _stop =
+      r'(?=\s*¦|\s+(?:on|at|in|dated|ref|has|was|is|for|using|with|بتاريخ|يوم|في|فى|الساعة|رصيد|الرصيد|المتاح|يمكنك|avail\w*|balance|بمبلغ)(?:\s|$|[.,،])'
+      r'|\s*[.,،;:]\s|\s*[.,،;:]?$|\s+[0-9]{1,2}[/-])';
+  static const _name = r'([A-Za-z0-9\u0600-\u06FF][A-Za-z0-9\u0600-\u06FF &.\x27*_/-]{1,40}?)';
+
+  /// اسم المحل: بالترتيب، بعد at/لدى/...، وبعدين بعد التاريخ (خصم ... فى 29/11 المحل)، وبعدين الوصف بعد الشرطة.
+  static final _merchantPatterns = [
+    RegExp(r'(?:\bat\b|\bin\b|\bfrom\b|\bto\b|لدى|لدي|عند|في محل|من محل|إلى|الى)\s+' + _name + _stop, caseSensitive: false),
+    RegExp(r'(?:فى|في)\s+[0-9]{1,2}/[0-9]{1,2}(?:/[0-9]{2,4})?(?:\s+[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?\s+' + _name + _stop,
+        caseSensitive: false),
+    RegExp(r'(?:^|\s)-\s+' + _name + _stop, caseSensitive: false),
+  ];
+
+  static String? _merchantOf(String text) {
+    for (final re in _merchantPatterns) {
+      for (final m in re.allMatches(text)) {
+        final v = m.group(1)!.replaceAll(RegExp(r'[\s*._-]+$'), '').trim();
+        // "من حساب" أو "إلى بطاقة" مش اسم محل.
+        if (RegExp(r'^(your|حساب|حسابك|حسابكم|بطاقة|بطاقتك|بطاقتكم|كارت|card|account|a/c)', caseSensitive: false).hasMatch(v) ||
+            RegExp(r'^[0-9*xX# ]+$').hasMatch(v) ||
+            v.length < 2) {
+          continue;
+        }
+        return v;
+      }
+    }
+    return null;
+  }
 
   /// الأرقام العربية (٠-٩) والفاصلة العربية للأرقام العادية.
   static String normalize(String s) {
@@ -148,7 +170,7 @@ class BankSmsParser {
 
   /// يرجّع null لو الرسالة مش عملية مالية.
   static ParsedSms? parse(String sender, String body) {
-    final text = normalize(body);
+    final text = normalize(body.replaceAll(RegExp(r'[ \t]{2,}'), ' ¦ '));
     if (_ignore.hasMatch(text)) return null;
 
     final candidates = <({int pos, int amount})>[];
@@ -178,17 +200,7 @@ class BankSmsParser {
     }
 
     final last4 = _last4.firstMatch(text)?.group(1);
-    String? merchant = _merchant.firstMatch(text)?.group(1)?.trim();
-    if (merchant != null) {
-      merchant = merchant.replaceAll(RegExp(r'[\s*._-]+$'), '').trim();
-      // "من حساب" أو "إلى بطاقة" مش اسم محل.
-      if (RegExp(r'^(your|حساب|حسابك|حسابكم|بطاقة|بطاقتك|بطاقتكم|كارت|card|account|a/c)', caseSensitive: false)
-              .hasMatch(merchant) ||
-          RegExp(r'^[0-9*xX# ]+$').hasMatch(merchant) ||
-          merchant.length < 2) {
-        merchant = null;
-      }
-    }
+    final merchant = _merchantOf(text);
     final cur = RegExp(r'\b(USD|EUR|SAR|AED)\b', caseSensitive: false).firstMatch(text)?.group(1)?.toUpperCase();
 
     return ParsedSms(
