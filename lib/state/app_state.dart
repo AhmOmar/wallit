@@ -6,6 +6,7 @@ import '../data/finance_repository.dart';
 import '../billing/billing.dart';
 import '../data/models.dart';
 import '../services/bank_sms_parser.dart';
+import '../services/recurring_detector.dart';
 
 /// حالة التطبيق المشتركة بين الشاشات.
 /// يُرمى عند محاولة إضافة أو تعديل بيانات بدون اشتراك فعّال.
@@ -46,6 +47,9 @@ class AppState extends ChangeNotifier {
 
   /// عمليات من رسايل البنوك مستنية تأكيد.
   int pendingImports = 0;
+
+  /// مصاريف بتتكرر كل شهر ممكن تتحول فواتير.
+  List<RecurringSuggestion> recurring = [];
   bool loading = true;
 
   Future<void> init() async {
@@ -66,6 +70,7 @@ class AppState extends ChangeNotifier {
     transactions = await repo.getTransactions(period);
     openReminders = await repo.getOpenReminders();
     pendingImports = await repo.pendingImportCount();
+    recurring = await repo.recurringSuggestions();
     loading = false;
     notifyListeners();
   }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/money.dart';
 import '../../data/models.dart';
+import '../../services/recurring_detector.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'debt_panel.dart';
@@ -28,11 +29,17 @@ class BillsScreen extends StatelessWidget {
         icon: const Icon(Icons.add_alert_outlined),
         label: const Text('فاتورة جديدة'),
       ),
-      body: s.openReminders.isEmpty
+      body: s.openReminders.isEmpty && s.recurring.isEmpty
           ? const Center(child: Text('لا توجد فواتير مستحقة خلال 30 يوماً'))
           : ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
+                for (final r in s.recurring) _RecurringCard(r),
+                if (s.recurring.isNotEmpty && s.openReminders.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: Text('لا توجد فواتير مستحقة خلال 30 يوماً')),
+                  ),
                 for (final r in s.openReminders)
                   Builder(builder: (context) {
                     final late = r.statusOn(today) == ReminderStatus.overdue;
@@ -83,6 +90,57 @@ class BillsScreen extends StatelessWidget {
                   }),
               ],
             ),
+    );
+  }
+}
+
+/// اقتراح: مصروف بيتكرر كل شهر، تحوّله فاتورة بضغطة.
+class _RecurringCard extends StatelessWidget {
+  const _RecurringCard(this.r);
+  final RecurringSuggestion r;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      color: scheme.primaryContainer.withValues(alpha: 0.5),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [
+              Icon(Icons.auto_awesome, color: scheme.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(child: Text(r.name, style: Theme.of(context).textTheme.titleMedium)),
+            ]),
+            const SizedBox(height: 4),
+            Text('بتدفعها كل شهر حوالي يوم ${r.dayOfMonth} بمبلغ ${s.fmt(r.amount)} '
+                '(${r.occurrences} مرات). تحب نعملها فاتورة ونفكرك بيها؟'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => s.run((repo) => repo.dismissSuggestion(r.key)),
+                  child: const Text('لأ شكراً'),
+                ),
+                FilledButton.tonal(
+                  onPressed: () async {
+                    await s.run((repo) => repo.billFromSuggestion(r));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text('اتعملت فاتورة "${r.name}" شهرية')));
+                    }
+                  },
+                  child: const Text('حوّلها فاتورة'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

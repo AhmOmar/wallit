@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../services/bank_sms_parser.dart';
+import '../services/recurring_detector.dart';
 import 'app_database.dart';
 import 'models.dart';
 
@@ -818,6 +819,35 @@ class FinanceRepository {
 
   Future<void> ignoreImport(int importId) =>
       _db.update('sms_imports', {'status': 'ignored'}, where: 'id = ?', whereArgs: [importId]);
+
+  // ───────────── المصاريف المتكررة ─────────────
+
+  /// مصاريف بتتكرر كل شهر من آخر 6 شهور ومش متسجلة فواتير.
+  Future<List<RecurringSuggestion>> recurringSuggestions({DateTime? today}) async {
+    final now = today ?? DateTime.now();
+    final expenses = await searchTransactions(
+      TxFilter(type: TxType.expense, from: DateTime(now.year, now.month - 6, 1), to: now),
+      limit: 5000,
+    );
+    final dismissed = (await _db.query('dismissed_suggestions')).map((r) => r['key'] as String).toSet();
+    return detectRecurring(expenses, today: now, bills: await getBills(), dismissed: dismissed);
+  }
+
+  Future<void> dismissSuggestion(String key) => _db.insert(
+        'dismissed_suggestions',
+        {'key': key, 'created_at': _now()},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+
+  /// يحوّل الاقتراح لفاتورة شهرية بنفس الاسم والمبلغ والفئة والحساب.
+  Future<int> billFromSuggestion(RecurringSuggestion r) => addBill(
+        name: r.name,
+        amount: r.amount,
+        firstDueDate: r.nextDue,
+        categoryId: r.categoryId,
+        itemId: r.itemId,
+        accountId: r.accountId,
+      );
 
   // ───────────── المدخرات ─────────────
   Future<List<SavingsGoal>> getSavingsGoals() async {
