@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../core/money.dart';
 import '../core/period.dart';
+import '../services/bank_sms_parser.dart';
 import 'app_database.dart';
 import 'models.dart';
 
@@ -53,7 +54,7 @@ class FinanceRepository {
   }
 
   Future<int> addAccount(String name, String type,
-          {int openingBalance = 0, String icon = 'cash', int color = 0xFF2E7D32, int? creditLimit}) =>
+          {int openingBalance = 0, String icon = 'cash', int color = 0xFF2E7D32, int? creditLimit, String? cardLast4}) =>
       _db.insert('accounts', {
         'name': name,
         'type': type,
@@ -61,6 +62,7 @@ class FinanceRepository {
         'icon': icon,
         'color': color,
         'credit_limit': Account.isLiabilityType(type) ? creditLimit : null,
+        'card_last4': _last4Column(cardLast4),
         'created_at': _now(),
       });
 
@@ -85,7 +87,8 @@ class FinanceRepository {
           required int openingBalance,
           required String icon,
           required int color,
-          int? creditLimit}) =>
+          int? creditLimit,
+          String? cardLast4}) =>
       _db.update(
         'accounts',
         {
@@ -95,10 +98,16 @@ class FinanceRepository {
           'icon': icon,
           'color': color,
           'credit_limit': Account.isLiabilityType(type) ? creditLimit : null,
+          'card_last4': _last4Column(cardLast4),
         },
         where: 'id = ?',
         whereArgs: [id],
       );
+
+  static String? _last4Column(String? raw) {
+    final l = Account.parseLast4(raw);
+    return l.isEmpty ? null : l.join(',');
+  }
 
   /// الأرشفة بدل الحذف حتى تبقى الحركات القديمة سليمة.
   Future<void> archiveAccount(int id) => _db.transaction((txn) async {
@@ -698,6 +707,117 @@ class FinanceRepository {
         await txn.update('bills', {'is_active': 0}, where: 'id = ?', whereArgs: [billId]);
         await txn.delete('reminders', where: "bill_id = ? AND status = 'pending'", whereArgs: [billId]);
       });
+
+  // ───────────── رسايل البنوك ─────────────
+
+  /// يقرا الرسايل ويحفظ العمليات الجديدة مستنية التأكيد. الرسالة اللي اتقرت قبل كده (حتى لو اتجاهلت)
+  /// مبتترجعش. يرجّع عدد العمليات الجديدة.
+  Future<int> importSms(List<RawSms> messages) async {
+    final accounts = await getAccounts();
+    int? match(String? last4) =>
+        last4 == null ? null : accounts.where((a) => a.cardLast4.contains(last4)).firstOrNull?.id;
+    var added = 0;
+    await _db.transaction((txn) async {
+      for (final m in messages) {
+        final p = BankSmsParser.parse(m.sender, m.body);
+        if (p == null || p.currency != 'EGP') continue;
+        final fingerprint = '${m.sender}|${m.date.millisecondsSinceEpoch}|${m.body.length}';
+        final seen = await txn.query('sms_imports', columns: ['id'], where: 'fingerprint = ?', whereArgs: [fingerprint]);
+        if (seen.isNotEmpty) continue;
+        await txn.insert(
+          'sms_imports',
+          {
+            'fingerprint': fingerprint,
+            'sender': m.sender,
+            'body': m.body,
+            'received_at': m.date.toIso8601String(),
+            'amount': p.amount,
+            'direction': p.direction.name,
+            'last4': p.last4,
+            'merchant': p.merchant,
+            'bank': p.bank,
+            'account_id': match(p.last4),
+            'created_at': _now(),
+          },
+        );
+        added++;
+      }
+    });
+    return added;
+  }
+
+  /// تاريخ أحدث رسالة اتقرت (القراءة الجاية تبدأ من قبله بيوم احتياطاً).
+  Future<DateTime?> lastImportedSmsAt() async {
+    final v = (await _db.rawQuery('SELECT MAX(received_at) AS m FROM sms_imports')).first['m'] as String?;
+    return v == null ? null : DateTime.parse(v).subtract(const Duration(days: 1));
+  }
+
+  Future<List<SmsImport>> getPendingImports() async {
+    final rows = await _db.query('sms_imports', where: "status = 'pending'", orderBy: 'received_at DESC');
+    return rows.map(SmsImport.fromMap).toList();
+  }
+
+  Future<int> pendingImportCount() async =>
+      Sqflite.firstIntValue(await _db.rawQuery("SELECT COUNT(*) FROM sms_imports WHERE status = 'pending'")) ?? 0;
+
+  /// الفئة والبند من آخر عملية متأكدة لنفس المحل.
+  Future<ImportSuggestion?> suggestionFor(String? merchant) async {
+    if (merchant == null || merchant.trim().isEmpty) return null;
+    final rows = await _db.rawQuery('''
+      SELECT t.category_id, t.item_id FROM sms_imports s JOIN transactions t ON t.id = s.transaction_id
+      WHERE s.status = 'added' AND s.merchant = ? COLLATE NOCASE AND t.category_id IS NOT NULL
+      ORDER BY s.received_at DESC LIMIT 1
+    ''', [merchant.trim()]);
+    if (rows.isEmpty) return null;
+    return ImportSuggestion(rows.first['category_id'] as int?, rows.first['item_id'] as int?);
+  }
+
+  /// تسجيل العملية. [rememberLast4]: يربط آخر 4 أرقام بالحساب المختار عشان الرسايل الجاية
+  /// تتطابق لوحدها، ويحدّث باقي الرسايل المستنية بنفس الأرقام.
+  Future<int> confirmImport(
+    int importId, {
+    required TxType type,
+    required int amount,
+    required DateTime date,
+    int? accountId,
+    int? toAccountId,
+    int? categoryId,
+    int? itemId,
+    String? note,
+    bool rememberLast4 = true,
+  }) =>
+      _db.transaction((txn) async {
+        final row = (await txn.query('sms_imports', where: 'id = ?', whereArgs: [importId])).first;
+        final imp = SmsImport.fromMap(row);
+        final txId = await addTransaction(
+          type: type,
+          amount: amount,
+          date: date,
+          accountId: accountId,
+          toAccountId: toAccountId,
+          categoryId: categoryId,
+          itemId: itemId,
+          note: note,
+          executor: txn,
+        );
+        await txn.update('sms_imports', {'status': 'added', 'transaction_id': txId, 'account_id': accountId ?? toAccountId},
+            where: 'id = ?', whereArgs: [importId]);
+        final linked = type == TxType.transfer ? toAccountId : accountId;
+        if (rememberLast4 && imp.last4 != null && linked != null) {
+          final acc = await txn.query('accounts', columns: ['card_last4'], where: 'id = ?', whereArgs: [linked]);
+          final list = Account.parseLast4(acc.first['card_last4'] as String?);
+          if (!list.contains(imp.last4)) {
+            await txn.update('accounts', {'card_last4': [...list, imp.last4].join(',')},
+                where: 'id = ?', whereArgs: [linked]);
+          }
+          await txn.update('sms_imports', {'account_id': linked},
+              where: "status = 'pending' AND last4 = ? AND account_id IS NULL", whereArgs: [imp.last4]);
+        }
+        return txId;
+      });
+
+  Future<void> ignoreImport(int importId) =>
+      _db.update('sms_imports', {'status': 'ignored'}, where: 'id = ?', whereArgs: [importId]);
 
   // ───────────── المدخرات ─────────────
   Future<List<SavingsGoal>> getSavingsGoals() async {

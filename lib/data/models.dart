@@ -42,7 +42,15 @@ class Account {
 
   /// الحد الائتماني لحسابات الدين (null = غير محدد).
   final int? creditLimit;
-  const Account(this.id, this.name, this.type, this.openingBalance, this.icon, this.color, {this.creditLimit});
+
+  /// آخر 4 أرقام من كروت الحساب، لمطابقة رسايل البنك.
+  final List<String> cardLast4;
+  const Account(this.id, this.name, this.type, this.openingBalance, this.icon, this.color,
+      {this.creditLimit, this.cardLast4 = const []});
+
+  /// "1234, 5678" ← ['1234','5678']: أي 4 أرقام متتالية.
+  static List<String> parseLast4(String? raw) =>
+      RegExp(r'[0-9]{4}').allMatches(raw ?? '').map((m) => m.group(0)!).toSet().toList();
 
   /// حساب دين (بطاقة ائتمان أو تطبيق تمويل وتقسيط): رصيده السالب مبلغ مستحق على المستخدم.
   bool get isLiability => isLiabilityType(type);
@@ -56,6 +64,7 @@ class Account {
         m['icon'] as String,
         m['color'] as int,
         creditLimit: m['credit_limit'] as int?,
+        cardLast4: parseLast4(m['card_last4'] as String?),
       );
 }
 
@@ -86,6 +95,55 @@ class InstallmentPlan {
 
   int get remaining => total - paidAmount;
   bool get isDone => nextDue == null;
+}
+
+/// عملية اتقرت من رسالة بنك ومستنية تأكيد المستخدم.
+class SmsImport {
+  final int id;
+  final String sender;
+  final String body;
+  final DateTime receivedAt;
+  final int amount;
+  final bool isDebit;
+  final String? last4;
+  final String? merchant;
+  final String? bank;
+  final int? accountId;
+  final String status;
+  const SmsImport({
+    required this.id,
+    required this.sender,
+    required this.body,
+    required this.receivedAt,
+    required this.amount,
+    required this.isDebit,
+    this.last4,
+    this.merchant,
+    this.bank,
+    this.accountId,
+    required this.status,
+  });
+
+  factory SmsImport.fromMap(Map<String, Object?> m) => SmsImport(
+        id: m['id'] as int,
+        sender: m['sender'] as String,
+        body: m['body'] as String,
+        receivedAt: DateTime.parse(m['received_at'] as String),
+        amount: m['amount'] as int,
+        isDebit: m['direction'] == 'debit',
+        last4: m['last4'] as String?,
+        merchant: m['merchant'] as String?,
+        bank: m['bank'] as String?,
+        accountId: m['account_id'] as int?,
+        status: m['status'] as String,
+      );
+}
+
+/// اقتراح فئة لعملية من رسالة، من آخر مرة سجّلت فيها نفس المحل.
+class ImportSuggestion {
+  final int? categoryId;
+  final int? itemId;
+  const ImportSuggestion(this.categoryId, this.itemId);
 }
 
 class Item {

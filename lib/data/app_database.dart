@@ -11,7 +11,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -69,7 +69,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -94,6 +94,11 @@ class AppDatabase {
     }
     if (from < 5) {
       for (final sql in migrationV5) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 6) {
+      for (final sql in migrationV6) {
         await db.execute(sql);
       }
     }
@@ -197,6 +202,32 @@ const migrationV4 = <String>[
 const migrationV5 = <String>[
   'ALTER TABLE accounts ADD COLUMN credit_limit INTEGER',
   'ALTER TABLE bills ADD COLUMN debt_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL',
+];
+
+/// الإصدار 6: سحب العمليات من رسايل البنوك.
+/// `card_last4`: آخر 4 أرقام من كروت الحساب (أكتر من كارت مفصولين بفاصلة) للمطابقة مع الرسالة.
+/// `sms_imports`: كل رسالة عملية اتقرت، مستنية تأكيد المستخدم أو اتسجلت أو اتجاهلت.
+/// `fingerprint` يمنع إن نفس الرسالة تتقري مرتين.
+const migrationV6 = <String>[
+  'ALTER TABLE accounts ADD COLUMN card_last4 TEXT',
+  '''
+  CREATE TABLE sms_imports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL UNIQUE,
+    sender TEXT NOT NULL,
+    body TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    direction TEXT NOT NULL CHECK (direction IN ('debit','credit')),
+    last4 TEXT,
+    merchant TEXT,
+    bank TEXT,
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','added','ignored')),
+    transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL
+  )''',
+  'CREATE INDEX idx_sms_status ON sms_imports(status, received_at)',
 ];
 
 /// بنية الجداول - الإصدار 1.

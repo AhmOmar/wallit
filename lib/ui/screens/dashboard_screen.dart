@@ -1,3 +1,4 @@
+import 'sms_imports_screen.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -50,6 +51,16 @@ class DashboardScreen extends StatelessWidget {
                 leading: const IconBadge(icon: Icons.warning_amber_rounded, color: AppColors.expense),
                 title: Text('لديك ${overdue.length} فاتورة متأخرة عن السداد'),
                 subtitle: Text(overdue.map((r) => r.billName).join('، ')),
+              ),
+            ),
+          if (s.pendingImports > 0)
+            Card(
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: ListTile(
+                leading: const IconBadge(icon: Icons.sms_outlined, color: Color(0xFF14B8A6)),
+                title: Text('${s.pendingImports} عملية من رسايل البنك مستنية تأكيدك'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsImportsScreen())),
               ),
             ),
           const _SectionTitle('حساباتي'),

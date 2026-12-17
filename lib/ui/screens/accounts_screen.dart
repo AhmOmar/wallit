@@ -349,6 +349,7 @@ class _AccountFormState extends State<_AccountForm> {
   late final _limit = TextEditingController(
     text: widget.account?.creditLimit == null ? '' : _plain(widget.account!.creditLimit!),
   );
+  late final _last4 = TextEditingController(text: widget.account?.cardLast4.join(', ') ?? '');
   late String _type = widget.account?.type ?? 'bank';
   late String _icon = widget.account?.icon ?? accountTypeIcons['bank']!;
   late int _color = widget.account?.color ?? paletteColors[6];
@@ -363,6 +364,7 @@ class _AccountFormState extends State<_AccountForm> {
     _name.dispose();
     _opening.dispose();
     _limit.dispose();
+    _last4.dispose();
     super.dispose();
   }
 
@@ -378,11 +380,18 @@ class _AccountFormState extends State<_AccountForm> {
     final a = widget.account;
     if (a == null) {
       await s.run((r) =>
-          r.addAccount(name, _type, openingBalance: signed, icon: _icon, color: _color, creditLimit: limit));
+          r.addAccount(name, _type,
+              openingBalance: signed, icon: _icon, color: _color, creditLimit: limit, cardLast4: _last4.text));
     } else {
       await s.run(
         (r) => r.updateAccount(a.id,
-            name: name, type: _type, openingBalance: signed, icon: _icon, color: _color, creditLimit: limit),
+            name: name,
+            type: _type,
+            openingBalance: signed,
+            icon: _icon,
+            color: _color,
+            creditLimit: limit,
+            cardLast4: _last4.text),
       );
     }
     if (mounted) Navigator.pop(context);
@@ -456,6 +465,18 @@ class _AccountFormState extends State<_AccountForm> {
                 decoration: const InputDecoration(
                   labelText: 'الحد الائتماني (اختياري)',
                   helperText: 'عشان نوريك المتاح ونحذرك لما تقرب منه',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_type != 'cash' && _type != 'investment') ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _last4,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'آخر 4 أرقام من الكارت (اختياري)',
+                  helperText: 'لسحب العمليات من رسايل البنك. أكتر من كارت؟ افصل بينهم بفاصلة',
                   border: OutlineInputBorder(),
                 ),
               ),
