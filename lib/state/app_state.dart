@@ -70,12 +70,21 @@ class AppState extends ChangeNotifier {
   int balanceOf(int accountId) => balances[accountId] ?? 0;
   int get totalBalance => balances.values.fold(0, (a, b) => a + b);
 
-  /// إجمالي المستحق على المستخدم لتطبيقات التمويل (رقم موجب). مضمَّن بالسالب في [totalBalance].
+  /// إجمالي المستحق على المستخدم لحسابات الدين: البطاقات وتطبيقات التمويل (رقم موجب). مضمَّن بالسالب في [totalBalance].
   int get totalOwed => accounts
       .where((a) => a.isLiability)
       .map((a) => -balanceOf(a.id))
       .where((v) => v > 0)
       .fold(0, (a, b) => a + b);
+  /// المستحق والمتاح من الحد لحساب دين.
+  CreditStatus creditOf(Account a) => CreditStatus.of(a, balanceOf(a.id));
+
+  /// حسابات الدين اللي قرّبت (80%) أو عدّت حدها الائتماني.
+  List<Account> get creditWarnings => accounts.where((a) {
+        final c = creditOf(a);
+        return a.isLiability && (c.isNear || c.isOver);
+      }).toList();
+
   Account? accountById(int? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   Category? categoryById(int? id) => id == null ? null : categories.where((c) => c.id == id).firstOrNull;
 

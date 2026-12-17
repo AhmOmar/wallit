@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
+import 'debt_panel.dart';
 
 /// الفواتير والالتزامات: المتأخرة أولاً ثم القادمة خلال 30 يوماً.
 class BillsScreen extends StatelessWidget {
@@ -40,8 +41,14 @@ class BillsScreen extends StatelessWidget {
                       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       color: late ? Theme.of(context).colorScheme.errorContainer : null,
                       child: ListTile(
-                        leading: Icon(late ? Icons.warning_amber_rounded : Icons.event_note_outlined),
-                        title: Text(r.billName),
+                        leading: Icon(late
+                            ? Icons.warning_amber_rounded
+                            : r.isInstallment
+                                ? Icons.event_repeat_outlined
+                                : Icons.event_note_outlined),
+                        title: Text(r.isInstallment
+                            ? 'قسط ${r.billName} • ${s.accountById(r.debtAccountId)?.name ?? ''}'
+                            : r.billName),
                         subtitle: Text(late
                             ? 'متأخرة $days يوم • كانت مستحقة ${f.format(r.dueDate)}'
                             : days == 0
@@ -53,7 +60,17 @@ class BillsScreen extends StatelessWidget {
                           children: [
                             Text(s.fmt(r.amount), style: const TextStyle(fontWeight: FontWeight.bold)),
                             InkWell(
-                              onTap: () => s.run((repo) => repo.markReminderPaid(r.id)),
+                              onTap: () async {
+                                if (!r.isInstallment) {
+                                  await s.run((repo) => repo.markReminderPaid(r.id));
+                                  return;
+                                }
+                                if (!s.ensurePremium()) return;
+                                final src = await pickPaySource(context, suggested: r.billAccountId);
+                                if (src == null) return;
+                                await s.run((repo) =>
+                                    repo.markReminderPaid(r.id, accountId: src.accountId, external: src.isExternal));
+                              },
                               child: const Padding(
                                 padding: EdgeInsets.only(top: 4),
                                 child: Text('تم الدفع ✓', style: TextStyle(color: Colors.teal)),

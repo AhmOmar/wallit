@@ -9,6 +9,7 @@ import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_transaction_screen.dart';
+import 'debt_panel.dart';
 
 /// قائمة كل الحسابات بأرصدتها، والضغط على حساب يفتح حركاته.
 class AccountsScreen extends StatelessWidget {
@@ -64,7 +65,7 @@ class AccountsScreen extends StatelessWidget {
               ),
               Text('${s.accounts.length} حساب', style: const TextStyle(color: Colors.white70)),
               if (s.totalOwed > 0)
-                Text('منها مستحق لتطبيقات التمويل: ${s.fmt(s.totalOwed)}',
+                Text('منها مستحق على البطاقات وتطبيقات التمويل: ${s.fmt(s.totalOwed)}',
                     style: const TextStyle(color: Colors.white70)),
             ],
           ),
@@ -75,7 +76,10 @@ class AccountsScreen extends StatelessWidget {
             child: ListTile(
               leading: IconBadge(icon: iconFor(a.icon), color: Color(a.color)),
               title: Text(a.name),
-              subtitle: Text(accountTypeNames[a.type] ?? a.type),
+              subtitle: Text([
+                accountTypeNames[a.type] ?? a.type,
+                if (a.isLiability) ?_availableText(s, a),
+              ].join(' • ')),
               trailing: _BalanceText(a, s.balanceOf(a.id), errorColor: scheme.error),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AccountDetailScreen(a.id))),
             ),
@@ -88,6 +92,13 @@ class AccountsScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "متاح X" تحت حساب الدين لو له حد ائتماني.
+String? _availableText(AppState s, Account a) {
+  final avail = s.creditOf(a).available;
+  if (avail == null) return null;
+  return avail < 0 ? 'متجاوز الحد' : 'متاح ${s.fmt(avail)}';
 }
 
 /// رصيد الحساب في القائمة. حساب التمويل يُعرض كمبلغ مستحق (موجب) بدل رصيد سالب.
@@ -244,6 +255,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     ),
                   ),
                 ),
+                if (account.isLiability) DebtPanel(account),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -334,6 +346,9 @@ class _AccountFormState extends State<_AccountForm> {
         ? ''
         : _plain(widget.account!.isLiability ? -widget.account!.openingBalance : widget.account!.openingBalance),
   );
+  late final _limit = TextEditingController(
+    text: widget.account?.creditLimit == null ? '' : _plain(widget.account!.creditLimit!),
+  );
   late String _type = widget.account?.type ?? 'bank';
   late String _icon = widget.account?.icon ?? accountTypeIcons['bank']!;
   late int _color = widget.account?.color ?? paletteColors[6];
@@ -347,6 +362,7 @@ class _AccountFormState extends State<_AccountForm> {
   void dispose() {
     _name.dispose();
     _opening.dispose();
+    _limit.dispose();
     super.dispose();
   }
 
@@ -357,13 +373,16 @@ class _AccountFormState extends State<_AccountForm> {
     if (opening == null) return;
     final entered = _opening.text.trim().startsWith('-') ? -opening : opening;
     final signed = Account.isLiabilityType(_type) ? -entered : entered;
+    final limit = _limit.text.trim().isEmpty ? null : Money.parse(_limit.text);
     final s = context.read<AppState>();
     final a = widget.account;
     if (a == null) {
-      await s.run((r) => r.addAccount(name, _type, openingBalance: signed, icon: _icon, color: _color));
+      await s.run((r) =>
+          r.addAccount(name, _type, openingBalance: signed, icon: _icon, color: _color, creditLimit: limit));
     } else {
       await s.run(
-        (r) => r.updateAccount(a.id, name: name, type: _type, openingBalance: signed, icon: _icon, color: _color),
+        (r) => r.updateAccount(a.id,
+            name: name, type: _type, openingBalance: signed, icon: _icon, color: _color, creditLimit: limit),
       );
     }
     if (mounted) Navigator.pop(context);
@@ -415,12 +434,13 @@ class _AccountFormState extends State<_AccountForm> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
               decoration: InputDecoration(
                 labelText: switch (_type) {
-                  'financing' => 'المبلغ المستحق عليك حالياً',
+                  'financing' || 'card' => 'المبلغ المستحق عليك حالياً',
                   'investment' => 'القيمة الحالية للاستثمار',
                   _ => 'الرصيد الافتتاحي',
                 },
                 helperText: switch (_type) {
-                  'financing' => 'اكتبه موجباً. سجّل المشتريات بالتقسيط مصروفاً من هذا الحساب، والأقساط المدفوعة تحويلاً إليه.',
+                  'financing' || 'card' =>
+                    'اكتبه موجباً. المشتريات مصروف من الحساب ده، والسداد من زر "سداد" في صفحة الحساب (من حساب تاني أو من مصدر خارجي).',
                   'investment' => 'المبلغ المستثمر أو قيمة المحفظة اليوم. الإيداع والسحب سجّلهما تحويلاً.',
                   _ => 'الرصيد قبل تسجيل أي حركة. استخدم - للديون مثل البطاقة الائتمانية.',
                 },
@@ -428,6 +448,18 @@ class _AccountFormState extends State<_AccountForm> {
                 border: const OutlineInputBorder(),
               ),
             ),
+            if (Account.isLiabilityType(_type)) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _limit,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'الحد الائتماني (اختياري)',
+                  helperText: 'عشان نوريك المتاح ونحذرك لما تقرب منه',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             ListTile(
               contentPadding: EdgeInsets.zero,

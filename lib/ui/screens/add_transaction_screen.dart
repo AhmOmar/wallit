@@ -10,11 +10,15 @@ import 'budgets_screen.dart';
 
 /// إضافة حركة جديدة (دخل، مصروف، تحويل) أو تعديل حركة موجودة عند تمرير [existing].
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key, this.existing, this.initialAccountId, this.initialType});
+  const AddTransactionScreen({super.key, this.existing, this.initialAccountId, this.initialToAccountId, this.initialType});
 
   final TransactionRecord? existing;
   final int? initialAccountId;
+  final int? initialToAccountId;
   final TxType? initialType;
+
+  /// قيمة "مصدر خارجي" في قائمة "من حساب" (معرّفات الحسابات تبدأ من 1).
+  static const externalSource = 0;
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -43,14 +47,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _amount.text = _plain(t.amount);
       _note.text = t.note ?? '';
       _date = t.date;
-      _accountId = t.accountId;
+      _accountId = t.type == TxType.transfer && t.accountId == null ? AddTransactionScreen.externalSource : t.accountId;
       _toAccountId = t.toAccountId;
       _category = s.categoryById(t.categoryId);
       _item = _category?.items.where((i) => i.id == t.itemId).firstOrNull;
     } else {
       _type = widget.initialType ?? TxType.expense;
+      _toAccountId = widget.initialToAccountId;
+      // لو بنسدد دين: المصدر الافتراضي حساب عادي غير الحساب المستهدف.
+      final candidates =
+          s.accounts.where((a) => a.id != _toAccountId && (_toAccountId == null || !a.isLiability)).toList();
       _accountId = widget.initialAccountId ??
-          s.accountById(s.settings.defaultAccountId)?.id ??
+          candidates.where((a) => a.id == s.settings.defaultAccountId).firstOrNull?.id ??
+          candidates.firstOrNull?.id ??
           (s.accounts.isEmpty ? null : s.accounts.first.id);
     }
   }
@@ -73,18 +82,23 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (_type == TxType.transfer) {
       if (_accountId == null || _toAccountId == null) return _snack('اختر الحسابين');
       if (_accountId == _toAccountId) return _snack('لا يمكن التحويل لنفس الحساب');
+      if (_isExternal && !(context.read<AppState>().accountById(_toAccountId)?.isLiability ?? false)) {
+        return _snack('السداد من مصدر خارجي لحسابات الدين بس (بطاقة ائتمان أو تطبيق تمويل)');
+      }
     } else if (!_isSaving && _category == null) {
       return _snack('اختر الفئة');
     }
     final s = context.read<AppState>();
     final isTransfer = _type == TxType.transfer;
+    // مصدر خارجي يتخزن حساب مصدر فاضي.
+    final accountId = _isExternal ? null : _accountId;
     if (_isEdit) {
       await s.run((r) => r.updateTransaction(
             widget.existing!.id,
             type: _type,
             amount: amount,
             date: _date,
-            accountId: _accountId,
+            accountId: accountId,
             toAccountId: isTransfer ? _toAccountId : null,
             categoryId: _category?.id,
             itemId: _item?.id,
@@ -95,7 +109,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             type: _type,
             amount: amount,
             date: _date,
-            accountId: _accountId,
+            accountId: accountId,
             toAccountId: isTransfer ? _toAccountId : null,
             categoryId: isTransfer ? null : _category?.id,
             itemId: isTransfer ? null : _item?.id,
@@ -118,13 +132,27 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (mounted) Navigator.pop(context, true);
   }
 
+  bool get _isExternal => _accountId == AddTransactionScreen.externalSource;
+
   void _snack(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
 
-  Widget _accountPicker(AppState s, String label, int? value, ValueChanged<int?> onChanged) =>
+  Widget _accountPicker(AppState s, String label, int? value, ValueChanged<int?> onChanged, {bool allowExternal = false}) =>
       DropdownButtonFormField<int>(
-        initialValue: s.accountById(value)?.id,
+        key: ValueKey('$label-$allowExternal'),
+        initialValue: allowExternal && value == AddTransactionScreen.externalSource
+            ? AddTransactionScreen.externalSource
+            : s.accountById(value)?.id,
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
         items: [
+          if (allowExternal)
+            const DropdownMenuItem(
+              value: AddTransactionScreen.externalSource,
+              child: Row(children: [
+                Icon(Icons.output_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('مصدر خارجي (من برّه التطبيق)'),
+              ]),
+            ),
           for (final a in s.accounts)
             DropdownMenuItem(
               value: a.id,
@@ -165,6 +193,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               selected: {_type},
               onSelectionChanged: (v) => setState(() {
                 _type = v.first;
+                if (_type != TxType.transfer && _isExternal) {
+                  _accountId = s.accountById(s.settings.defaultAccountId)?.id ?? s.accounts.firstOrNull?.id;
+                }
                 _category = null;
                 _item = null;
               }),
@@ -183,10 +214,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           ),
           const SizedBox(height: 16),
           if (_type == TxType.transfer) ...[
-            _accountPicker(s, 'من حساب', _accountId, (v) => setState(() => _accountId = v)),
+            Builder(builder: (context) {
+              final toDebt = s.accountById(_toAccountId)?.isLiability ?? false;
+              return _accountPicker(s, 'من حساب', _accountId, (v) => setState(() => _accountId = v),
+                  allowExternal: toDebt || _isExternal);
+            }),
+            if (_isExternal)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 12, top: 6),
+                child: Text('سداد بفلوس من برّه التطبيق: يقلل الدين من غير ما يتحسب دخل ولا مصروف.',
+                    style: theme.textTheme.bodySmall),
+              ),
             const SizedBox(height: 12),
             _accountPicker(s, 'إلى حساب', _toAccountId, (v) => setState(() => _toAccountId = v)),
-            if (s.accounts.length < 2)
+            if (s.accounts.length < 2 && !_isExternal)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text('أضف حساباً ثانياً من شاشة الحسابات لتتمكن من التحويل.',

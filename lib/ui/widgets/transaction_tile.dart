@@ -43,13 +43,14 @@ class TransactionTile extends StatelessWidget {
     };
     final title = switch (t.type) {
       TxType.saving => 'إيداع ادخار',
+      TxType.transfer when t.accountId == null => 'سداد من مصدر خارجي',
       TxType.transfer => accountId == null
           ? 'تحويل'
           : (accountId == t.toAccountId ? 'تحويل وارد' : 'تحويل صادر'),
       _ => t.itemName ?? t.categoryName ?? '—',
     };
     final subtitle = [
-      if (isTransfer) '${t.accountName ?? '؟'} ← ${t.toAccountName ?? '؟'}',
+      if (isTransfer) '${t.accountId == null ? 'مصدر خارجي' : (t.accountName ?? '؟')} ← ${t.toAccountName ?? '؟'}',
       if (!isTransfer && t.itemName != null && t.categoryName != null) t.categoryName!,
       if (!isTransfer && accountId == null && t.accountName != null) t.accountName!,
       DateFormat('d MMM yyyy', 'ar').format(t.date),
