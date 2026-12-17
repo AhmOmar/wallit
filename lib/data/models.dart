@@ -39,11 +39,14 @@ class Account {
   final int openingBalance;
   final String icon;
   final int color;
-  const Account(this.id, this.name, this.type, this.openingBalance, this.icon, this.color);
 
-  /// حساب التزام (تطبيقات التمويل والتقسيط): رصيده السالب مبلغ مستحق على المستخدم.
+  /// الحد الائتماني لحسابات الدين (null = غير محدد).
+  final int? creditLimit;
+  const Account(this.id, this.name, this.type, this.openingBalance, this.icon, this.color, {this.creditLimit});
+
+  /// حساب دين (بطاقة ائتمان أو تطبيق تمويل وتقسيط): رصيده السالب مبلغ مستحق على المستخدم.
   bool get isLiability => isLiabilityType(type);
-  static bool isLiabilityType(String type) => type == 'financing';
+  static bool isLiabilityType(String type) => type == 'financing' || type == 'card';
 
   factory Account.fromMap(Map<String, Object?> m) => Account(
         m['id'] as int,
@@ -52,7 +55,37 @@ class Account {
         m['opening_balance'] as int,
         m['icon'] as String,
         m['color'] as int,
+        creditLimit: m['credit_limit'] as int?,
       );
+}
+
+/// حالة حساب الدين: المستحق والمتاح من الحد.
+class CreditStatus {
+  final int owed;
+  final int? limit;
+  const CreditStatus(this.owed, this.limit);
+
+  factory CreditStatus.of(Account a, int balance) => CreditStatus(balance < 0 ? -balance : 0, a.creditLimit);
+
+  int? get available => limit == null ? null : limit! - owed;
+  double get ratio => (limit == null || limit == 0) ? 0 : owed / limit!;
+  bool get isOver => limit != null && owed > limit!;
+  bool get isNear => limit != null && !isOver && ratio >= 0.8;
+}
+
+/// خطة أقساط على حساب دين: كل قسط استحقاق (reminder) لفاتورة مربوطة بالحساب.
+class InstallmentPlan {
+  final Bill bill;
+  final int count;
+  final int paidCount;
+  final int total;
+  final int paidAmount;
+  final DateTime? nextDue;
+  final int? nextAmount;
+  const InstallmentPlan(this.bill, this.count, this.paidCount, this.total, this.paidAmount, this.nextDue, this.nextAmount);
+
+  int get remaining => total - paidAmount;
+  bool get isDone => nextDue == null;
 }
 
 class Item {
@@ -227,6 +260,9 @@ class Bill {
   final int remindDaysBefore;
   final DateTime? endDate;
   final bool isActive;
+
+  /// لو موجود: الفاتورة خطة أقساط على حساب الدين ده، ودفعها تحويل للحساب مش مصروف.
+  final int? debtAccountId;
   const Bill({
     required this.id,
     required this.name,
@@ -239,7 +275,10 @@ class Bill {
     required this.remindDaysBefore,
     this.endDate,
     required this.isActive,
+    this.debtAccountId,
   });
+
+  bool get isInstallment => debtAccountId != null;
 
   factory Bill.fromMap(Map<String, Object?> m) => Bill(
         id: m['id'] as int,
@@ -253,6 +292,7 @@ class Bill {
         remindDaysBefore: m['remind_days_before'] as int,
         endDate: m['end_date'] == null ? null : parseDateKey(m['end_date'] as String),
         isActive: (m['is_active'] as int) == 1,
+        debtAccountId: m['debt_account_id'] as int?,
       );
 
   /// تاريخ الاستحقاق رقم [n] (0 = الأول).
@@ -294,7 +334,14 @@ class Reminder {
   final String rawStatus;
   final DateTime? paidDate;
 
-  const Reminder(this.id, this.billId, this.billName, this.dueDate, this.remindDate, this.amount, this.rawStatus, this.paidDate);
+  /// حساب الدين لو الاستحقاق قسط، والحساب المعتاد للدفع.
+  final int? debtAccountId;
+  final int? billAccountId;
+
+  const Reminder(this.id, this.billId, this.billName, this.dueDate, this.remindDate, this.amount, this.rawStatus, this.paidDate,
+      {this.debtAccountId, this.billAccountId});
+
+  bool get isInstallment => debtAccountId != null;
 
   /// "متأخر" لا يُخزَّن، بل يُحسب: غير مدفوع وتاريخ استحقاقه قبل اليوم.
   ReminderStatus statusOn(DateTime today) {
@@ -318,6 +365,8 @@ class Reminder {
         m['amount'] as int,
         m['status'] as String,
         m['paid_date'] == null ? null : parseDateKey(m['paid_date'] as String),
+        debtAccountId: m['debt_account_id'] as int?,
+        billAccountId: m['bill_account_id'] as int?,
       );
 }
 

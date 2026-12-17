@@ -11,7 +11,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -69,7 +69,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -89,6 +89,11 @@ class AppDatabase {
     }
     if (from < 4) {
       for (final sql in migrationV4) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 5) {
+      for (final sql in migrationV5) {
         await db.execute(sql);
       }
     }
@@ -185,6 +190,13 @@ const migrationV4 = <String>[
   SELECT id, name, type, opening_balance, icon, color, sort_order, is_archived, created_at FROM accounts''',
   'DROP TABLE accounts',
   'ALTER TABLE accounts_v4 RENAME TO accounts',
+];
+
+/// الإصدار 5: حسابات الدين (بطاقة ائتمان وتطبيقات تمويل) لها حد ائتماني اختياري،
+/// والفاتورة ممكن تكون خطة أقساط على حساب دين (سدادها تحويل للحساب مش مصروف).
+const migrationV5 = <String>[
+  'ALTER TABLE accounts ADD COLUMN credit_limit INTEGER',
+  'ALTER TABLE bills ADD COLUMN debt_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL',
 ];
 
 /// بنية الجداول - الإصدار 1.

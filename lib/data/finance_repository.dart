@@ -52,13 +52,15 @@ class FinanceRepository {
     return rows.map(Account.fromMap).toList();
   }
 
-  Future<int> addAccount(String name, String type, {int openingBalance = 0, String icon = 'cash', int color = 0xFF2E7D32}) =>
+  Future<int> addAccount(String name, String type,
+          {int openingBalance = 0, String icon = 'cash', int color = 0xFF2E7D32, int? creditLimit}) =>
       _db.insert('accounts', {
         'name': name,
         'type': type,
         'opening_balance': openingBalance,
         'icon': icon,
         'color': color,
+        'credit_limit': Account.isLiabilityType(type) ? creditLimit : null,
         'created_at': _now(),
       });
 
@@ -78,10 +80,22 @@ class FinanceRepository {
   }
 
   Future<void> updateAccount(int id,
-          {required String name, required String type, required int openingBalance, required String icon, required int color}) =>
+          {required String name,
+          required String type,
+          required int openingBalance,
+          required String icon,
+          required int color,
+          int? creditLimit}) =>
       _db.update(
         'accounts',
-        {'name': name, 'type': type, 'opening_balance': openingBalance, 'icon': icon, 'color': color},
+        {
+          'name': name,
+          'type': type,
+          'opening_balance': openingBalance,
+          'icon': icon,
+          'color': color,
+          'credit_limit': Account.isLiabilityType(type) ? creditLimit : null,
+        },
         where: 'id = ?',
         whereArgs: [id],
       );
@@ -223,7 +237,9 @@ class FinanceRepository {
   void _validate(TxType type, int amount, int? accountId, int? toAccountId) {
     if (amount <= 0) throw ArgumentError('amount must be > 0');
     if (type == TxType.transfer) {
-      if (accountId == null || toAccountId == null) throw ArgumentError('transfer needs two accounts');
+      // تحويل بدون حساب مصدر = سداد من مصدر خارجي (فلوس من برّه التطبيق): يقلل الدين
+      // من غير ما يتحسب دخل أو مصروف.
+      if (toAccountId == null) throw ArgumentError('transfer needs a destination account');
       if (accountId == toAccountId) throw ArgumentError('transfer accounts must differ');
     }
   }
@@ -407,7 +423,7 @@ class FinanceRepository {
         dateKey(t.date),
         typeNames[t.type],
         t.type == TxType.income || t.type == TxType.transfer ? amount : '-$amount',
-        t.accountName,
+        t.type == TxType.transfer && t.accountId == null ? 'مصدر خارجي' : t.accountName,
         t.toAccountName,
         t.categoryName,
         t.itemName,
@@ -521,7 +537,7 @@ class FinanceRepository {
     final now = today ?? DateTime.now();
     final until = DateTime(now.year, now.month, now.day + days);
     final rows = await _db.rawQuery('''
-      SELECT r.*, b.name AS bill_name FROM reminders r JOIN bills b ON b.id = r.bill_id
+      SELECT r.*, b.name AS bill_name, b.debt_account_id, b.account_id AS bill_account_id FROM reminders r JOIN bills b ON b.id = r.bill_id
       WHERE r.status = 'pending' AND r.due_date <= ?
       ORDER BY r.due_date
     ''', [dateKey(until)]);
@@ -531,7 +547,7 @@ class FinanceRepository {
   Future<List<Reminder>> getOverdueReminders({DateTime? today}) async {
     final now = today ?? DateTime.now();
     final rows = await _db.rawQuery('''
-      SELECT r.*, b.name AS bill_name FROM reminders r JOIN bills b ON b.id = r.bill_id
+      SELECT r.*, b.name AS bill_name, b.debt_account_id, b.account_id AS bill_account_id FROM reminders r JOIN bills b ON b.id = r.bill_id
       WHERE r.status = 'pending' AND r.due_date < ?
       ORDER BY r.due_date
     ''', [dateKey(now)]);
@@ -539,12 +555,25 @@ class FinanceRepository {
   }
 
   /// تسجيل دفع فاتورة: ينشئ حركة مصروف ويربطها بالتذكير.
-  Future<void> markReminderPaid(int reminderId, {DateTime? paidOn, int? amount, int? accountId}) =>
+  /// لو الفاتورة قسط على حساب دين: ينشئ تحويل من [accountId] لحساب الدين بدل المصروف
+  /// (المصروف اتسجل مرة واحدة وقت الشراء). [external] = السداد من مصدر خارج التطبيق.
+  Future<void> markReminderPaid(int reminderId, {DateTime? paidOn, int? amount, int? accountId, bool external = false}) =>
       _db.transaction((txn) async {
         final r = (await txn.query('reminders', where: 'id = ?', whereArgs: [reminderId])).first;
         final bill = Bill.fromMap((await txn.query('bills', where: 'id = ?', whereArgs: [r['bill_id']])).first);
         final date = paidOn ?? DateTime.now();
-        final txId = await addTransaction(
+        final txId = bill.isInstallment
+            ? await addTransaction(
+                type: TxType.transfer,
+                amount: amount ?? r['amount'] as int,
+                date: date,
+                accountId: external ? null : (accountId ?? bill.accountId),
+                toAccountId: bill.debtAccountId,
+                billId: bill.id,
+                note: 'قسط ${bill.name}',
+                executor: txn,
+              )
+            : await addTransaction(
           type: TxType.expense,
           amount: amount ?? r['amount'] as int,
           date: date,
@@ -561,6 +590,114 @@ class FinanceRepository {
 
   Future<void> skipReminder(int reminderId) =>
       _db.update('reminders', {'status': 'skipped'}, where: 'id = ?', whereArgs: [reminderId]);
+
+  // ───────────── الأقساط على حسابات الدين ─────────────
+
+  /// شراء بالتقسيط على حساب دين: يسجّل المشتريات مصروفاً واحداً على الحساب (يزيد الدين)،
+  /// وينشئ خطة من [months] قسطاً شهرياً تظهر في الفواتير. سداد كل قسط تحويل للحساب.
+  /// [recordPurchase] = false لخطة قديمة مسجّلة قبل كده ضمن رصيد الحساب.
+  /// القسمة على الشهور بتحط الباقي على القسط الأخير عشان المجموع يطابق بالظبط.
+  Future<int> addInstallmentPlan({
+    required int debtAccountId,
+    required String name,
+    required int totalAmount,
+    required int months,
+    required DateTime firstDueDate,
+    DateTime? purchaseDate,
+    bool recordPurchase = true,
+    int? categoryId,
+    int? itemId,
+    int? payFromAccountId,
+    int remindDaysBefore = 3,
+  }) async {
+    if (totalAmount <= 0) throw ArgumentError('amount must be > 0');
+    if (months < 1 || months > 120) throw ArgumentError('months must be 1..120');
+    final per = totalAmount ~/ months;
+    final draft = Bill(
+      id: 0,
+      name: name,
+      amount: per,
+      firstDueDate: firstDueDate,
+      recurrence: 'monthly',
+      remindDaysBefore: remindDaysBefore,
+      isActive: true,
+    );
+    final dues = [for (var n = 0; n < months; n++) draft.occurrence(n)!];
+    final id = await _db.transaction((txn) async {
+      if (recordPurchase) {
+        await addTransaction(
+          type: TxType.expense,
+          amount: totalAmount,
+          date: purchaseDate ?? DateTime.now(),
+          accountId: debtAccountId,
+          categoryId: categoryId,
+          itemId: itemId,
+          note: name,
+          executor: txn,
+        );
+      }
+      final billId = await txn.insert('bills', {
+        'name': name,
+        'amount': per,
+        'category_id': categoryId,
+        'item_id': itemId,
+        'account_id': payFromAccountId,
+        'debt_account_id': debtAccountId,
+        'first_due_date': dateKey(firstDueDate),
+        'recurrence': 'monthly',
+        'remind_days_before': remindDaysBefore,
+        'end_date': dateKey(dues.last),
+        'created_at': _now(),
+      });
+      for (var n = 0; n < months; n++) {
+        await txn.insert('reminders', {
+          'bill_id': billId,
+          'due_date': dateKey(dues[n]),
+          'remind_date': dateKey(dues[n].subtract(Duration(days: remindDaysBefore))),
+          'amount': n == months - 1 ? totalAmount - per * (months - 1) : per,
+          'status': 'pending',
+        });
+      }
+      return billId;
+    });
+    return id;
+  }
+
+  /// خطط الأقساط النشطة على حساب، الأقرب استحقاقاً أولاً (المنتهية في الآخر).
+  Future<List<InstallmentPlan>> getInstallmentPlans(int debtAccountId) async {
+    final rows = await _db.rawQuery('''
+      SELECT b.*,
+        COUNT(r.id) AS n,
+        SUM(CASE WHEN r.status = 'paid' THEN 1 ELSE 0 END) AS paid_n,
+        COALESCE(SUM(r.amount), 0) AS total,
+        COALESCE(SUM(CASE WHEN r.status = 'paid' THEN r.amount ELSE 0 END), 0) AS paid_amount,
+        MIN(CASE WHEN r.status = 'pending' THEN r.due_date END) AS next_due,
+        (SELECT r2.amount FROM reminders r2 WHERE r2.bill_id = b.id AND r2.status = 'pending'
+          ORDER BY r2.due_date LIMIT 1) AS next_amount
+      FROM bills b JOIN reminders r ON r.bill_id = b.id
+      WHERE b.debt_account_id = ? AND b.is_active = 1
+      GROUP BY b.id
+      ORDER BY next_due IS NULL, next_due
+    ''', [debtAccountId]);
+    return [
+      for (final m in rows)
+        InstallmentPlan(
+          Bill.fromMap(m),
+          m['n'] as int,
+          (m['paid_n'] as int?) ?? 0,
+          m['total'] as int,
+          m['paid_amount'] as int,
+          m['next_due'] == null ? null : parseDateKey(m['next_due'] as String),
+          m['next_amount'] as int?,
+        ),
+    ];
+  }
+
+  /// إلغاء خطة أقساط (مثلاً اتسددت بدري): تختفي أقساطها الجاية، والمدفوع يفضل في السجل.
+  Future<void> cancelInstallmentPlan(int billId) => _db.transaction((txn) async {
+        await txn.update('bills', {'is_active': 0}, where: 'id = ?', whereArgs: [billId]);
+        await txn.delete('reminders', where: "bill_id = ? AND status = 'pending'", whereArgs: [billId]);
+      });
 
   // ───────────── المدخرات ─────────────
   Future<List<SavingsGoal>> getSavingsGoals() async {
