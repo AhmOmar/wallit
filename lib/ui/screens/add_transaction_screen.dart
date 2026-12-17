@@ -42,6 +42,10 @@ class AddTransactionScreen extends StatefulWidget {
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
+  final _noteFocus = FocusNode();
+
+  /// حركات سابقة للإكمال التلقائي.
+  List<TxTemplate> _templates = const [];
   TxType _type = TxType.expense;
   Category? _category;
   Item? _item;
@@ -85,6 +89,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       }
       _category = s.categoryById(widget.initialCategoryId);
       _item = _category?.items.where((i) => i.id == widget.initialItemId).firstOrNull;
+      if (widget.fromSms == null) {
+        s.repo.transactionTemplates().then((t) {
+          if (mounted) setState(() => _templates = t);
+        });
+      }
     }
   }
 
@@ -97,6 +106,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void dispose() {
     _amount.dispose();
     _note.dispose();
+    _noteFocus.dispose();
     super.dispose();
   }
 
@@ -174,6 +184,76 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (ok != true || !mounted) return;
     await context.read<AppState>().run((r) => r.deleteTransaction(widget.existing!.id));
     if (mounted) Navigator.pop(context, true);
+  }
+
+  /// اختيار حركة سابقة: يملا كل الخانات زيها، والمبلغ لو لسه فاضي.
+  void _applyTemplate(TxTemplate t) {
+    final s = context.read<AppState>();
+    setState(() {
+      _type = t.type;
+      _category = s.categoryById(t.categoryId);
+      _item = _category?.items.where((i) => i.id == t.itemId).firstOrNull;
+      if (t.type == TxType.transfer) {
+        _accountId = t.accountId ?? AddTransactionScreen.externalSource;
+        _toAccountId = s.accountById(t.toAccountId)?.id;
+      } else if (s.accountById(t.accountId) != null) {
+        _accountId = t.accountId;
+      }
+      if (_amount.text.trim().isEmpty) _amount.text = _plain(t.amount);
+    });
+  }
+
+  Widget _noteField(ThemeData theme) {
+    final suggest = !_isEdit && !_isSaving && widget.fromSms == null;
+    final field = TextField(
+      controller: _note,
+      focusNode: _noteFocus,
+      decoration: InputDecoration(
+        labelText: suggest ? 'الوصف (اكتب أول حرف وهنقترح من اللي قبل كده)' : 'ملاحظة (اختياري)',
+        prefixIcon: suggest ? const Icon(Icons.manage_search) : null,
+        border: const OutlineInputBorder(),
+      ),
+    );
+    if (!suggest) return field;
+    final s = context.read<AppState>();
+    return RawAutocomplete<TxTemplate>(
+      textEditingController: _note,
+      focusNode: _noteFocus,
+      displayStringForOption: (t) => t.label,
+      optionsBuilder: (v) => TxTemplate.match(_templates, v.text),
+      onSelected: _applyTemplate,
+      fieldViewBuilder: (context, controller, focusNode, onSubmit) => field,
+      optionsViewBuilder: (context, onSelected, options) => Align(
+        alignment: AlignmentDirectional.topStart,
+        child: Material(
+          elevation: 6,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: 320, maxWidth: MediaQuery.sizeOf(context).width - 32),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              shrinkWrap: true,
+              children: [
+                for (final t in options)
+                  ListTile(
+                    dense: true,
+                    leading: Icon(
+                      t.type == TxType.transfer
+                          ? Icons.swap_horiz
+                          : iconFor(s.categoryById(t.categoryId)?.icon),
+                      color: s.categoryById(t.categoryId) == null ? null : Color(s.categoryById(t.categoryId)!.color),
+                    ),
+                    title: Text(t.label),
+                    subtitle: t.detail == null || t.detail!.isEmpty ? null : Text(t.detail!),
+                    trailing: Text(s.fmt(t.amount), style: theme.textTheme.bodySmall),
+                    onTap: () => onSelected(t),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   bool get _isExternal => _accountId == AddTransactionScreen.externalSource;
@@ -326,6 +406,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
           ),
           const SizedBox(height: 16),
+          _noteField(theme),
+          const SizedBox(height: 16),
           if (_type == TxType.transfer) ...[
             Builder(builder: (context) {
               final toDebt = s.accountById(_toAccountId)?.isLiability ?? false;
@@ -404,11 +486,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               if (d != null) setState(() => _date = d);
             },
           ),
-          TextField(
-            controller: _note,
-            decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)', border: OutlineInputBorder()),
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 8),
           FilledButton.icon(
             onPressed: _save,
             icon: const Icon(Icons.check),
