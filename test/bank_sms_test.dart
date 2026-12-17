@@ -102,6 +102,13 @@ void main() {
       expect(r.merchant, 'FAWRY*PRIMOS PIZZA R');
     });
 
+    test('آخر 4 أرقام بعد نجوم أو -xx', () {
+      for (final card in ['XXX-xx4321', '****4321', '-xx4321', 'XXX-4321']) {
+        expect(p('CIB', 'Your credit card $card was charged for EGP 10 in TALABAT. Your available limit is now 90.').last4, '4321',
+            reason: card);
+      }
+    });
+
     test('خصم قسط من الحساب: الوصف بعد الشرطة', () {
       final r = p('BanqueMisr', 'تم خصم 1250.50جم من حساب ***7788 يوم 15/12 10:08  - قسط التأمين');
       expect(r.amount, 1250500);
