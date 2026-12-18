@@ -11,12 +11,15 @@ import 'icons.dart';
 /// سطر حركة. عند تمرير [accountId] تُعرض الإشارة واللون من منظور هذا الحساب
 /// (مثلاً التحويل الوارد إليه يظهر +)، ويمكن عرض [runningBalance] تحته.
 class TransactionTile extends StatelessWidget {
-  const TransactionTile(this.t, {super.key, this.onTap, this.onDelete, this.accountId, this.runningBalance});
+  const TransactionTile(this.t, {super.key, this.onTap, this.onDelete, this.accountId, this.runningBalance, this.showDate = true});
   final TransactionRecord t;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
   final int? accountId;
   final int? runningBalance;
+
+  /// يُخفى التاريخ عندما تكون الحركة داخل كارت يوم يعرض التاريخ في رأسه.
+  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
@@ -53,14 +56,14 @@ class TransactionTile extends StatelessWidget {
       if (isTransfer) '${t.accountId == null ? 'مصدر خارجي' : (t.accountName ?? '؟')} ← ${t.toAccountName ?? '؟'}',
       if (!isTransfer && t.itemName != null && t.categoryName != null) t.categoryName!,
       if (!isTransfer && accountId == null && t.accountName != null) t.accountName!,
-      DateFormat('d MMM yyyy', 'ar').format(t.date),
+      if (showDate) DateFormat('d MMM yyyy', 'ar').format(t.date),
       if (t.note != null) t.note!,
     ].join(' • ');
 
     return ListTile(
       leading: IconBadge(icon: icon, color: color),
       title: Text(title),
-      subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
