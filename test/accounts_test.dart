@@ -8,6 +8,7 @@ import 'package:wallit/data/finance_repository.dart';
 import 'package:wallit/data/models.dart';
 import 'package:wallit/main.dart';
 import 'package:wallit/state/app_state.dart';
+import 'package:wallit/ui/widgets/day_card.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -166,6 +167,39 @@ void main() {
     expect(find.text('+ ${state.fmt(250000)}'), findsWidgets);
     expect(find.text('- ${state.fmt(36000)}'), findsWidgets);
     expect(find.text('- ${state.fmt(26000)}'), findsOneWidget);
+  });
+
+  testWidgets('صفحة الحركات تعرض كارت لكل يوم مع إجمالي الداخل والخارج', (tester) async {
+    tester.view.physicalSize = const Size(900, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late AppState state;
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
+    await tester.runAsync(() async {
+      await initializeDateFormatting('ar');
+      final bank = await repo.addAccount('البنك', 'bank');
+      final food = (await repo.getCategories(type: 'expense')).first;
+      final salary = (await repo.getCategories(type: 'income')).first;
+      await repo.addTransaction(type: TxType.expense, amount: 36000, date: now, accountId: 1, categoryId: food.id);
+      await repo.addTransaction(type: TxType.income, amount: 250000, date: now, accountId: 1, categoryId: salary.id);
+      // التحويل بين الحسابات مش دخل ولا مصروف، فمايدخلش في إجمالي اليوم.
+      await repo.addTransaction(type: TxType.transfer, amount: 50000, date: now, accountId: bank, toAccountId: 1);
+      await repo.addTransaction(type: TxType.expense, amount: 17000, date: yesterday, accountId: 1, categoryId: food.id);
+      state = AppState(repo);
+      await state.init();
+    });
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: state, child: const WallitApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الحركات'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DayCard), findsNWidgets(now.month == yesterday.month ? 2 : 1));
+    expect(find.textContaining('اليوم •'), findsOneWidget);
+    // مرة في رأس الكارت ومرة في سطر الحركة نفسها.
+    expect(find.text('+ ${state.fmt(250000)}'), findsNWidgets(2));
+    expect(find.text('- ${state.fmt(36000)}'), findsNWidgets(2));
+    expect(find.text('+ ${state.fmt(300000)}'), findsNothing);
   });
 }
 

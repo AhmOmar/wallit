@@ -1,4 +1,3 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +7,7 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
+import '../widgets/day_card.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_transaction_screen.dart';
 import 'debt_panel.dart';
@@ -285,8 +285,8 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                     padding: EdgeInsets.all(32),
                     child: Center(child: Text('لا توجد حركات')),
                   ),
-                for (final day in _groupByDay(visible))
-                  _DayCard(
+                for (final day in groupByDay(visible))
+                  DayCard(
                     date: day.first.date,
                     accountId: account.id,
                     txs: day,
@@ -303,91 +303,6 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                   ),
               ],
             ),
-    );
-  }
-}
-
-/// يقسّم الحركات (المرتبة الأحدث أولاً) إلى مجموعات، مجموعة لكل يوم.
-List<List<TransactionRecord>> _groupByDay(List<TransactionRecord> txs) {
-  final groups = <List<TransactionRecord>>[];
-  DateTime? current;
-  for (final t in txs) {
-    final d = DateTime(t.date.year, t.date.month, t.date.day);
-    if (current == null || d != current) {
-      groups.add([]);
-      current = d;
-    }
-    groups.last.add(t);
-  }
-  return groups;
-}
-
-/// كارت يوم: رأس فيه اسم اليوم والتاريخ وإجمالي الوارد والصادر، وتحته حركات اليوم.
-class _DayCard extends StatelessWidget {
-  const _DayCard({required this.date, required this.accountId, required this.txs, required this.children});
-  final DateTime date;
-  final int accountId;
-  final List<TransactionRecord> txs;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.read<AppState>();
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    var dayIn = 0, dayOut = 0;
-    for (final t in txs) {
-      final e = t.effectOn(accountId);
-      if (e > 0) dayIn += e;
-      if (e < 0) dayOut -= e;
-    }
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(date.year, date.month, date.day);
-    final diff = today.difference(day).inDays;
-    final pattern = date.year == now.year ? 'EEEE، d MMMM' : 'EEEE، d MMMM yyyy';
-    final formatted = DateFormat(pattern, 'ar').format(date);
-    final label = switch (diff) {
-      0 => 'اليوم • $formatted',
-      1 => 'أمس • $formatted',
-      _ => formatted,
-    };
-
-    return Card(
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (dayIn > 0)
-                  Text('+ ${s.fmt(dayIn)}',
-                      style: theme.textTheme.labelMedium?.copyWith(color: AppColors.income, fontWeight: FontWeight.bold)),
-                if (dayIn > 0 && dayOut > 0) const SizedBox(width: 10),
-                if (dayOut > 0)
-                  Text('- ${s.fmt(dayOut)}',
-                      style: theme.textTheme.labelMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ),
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: scheme.outlineVariant.withValues(alpha: 0.5)),
-            children[i],
-          ],
-        ],
-      ),
     );
   }
 }

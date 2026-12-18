@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/models.dart';
 import '../../state/app_state.dart';
+import '../widgets/day_card.dart';
 import '../widgets/icons.dart';
 import '../widgets/period_header.dart';
 import '../widgets/transaction_tile.dart';
@@ -150,16 +151,18 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         if (searching)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            child: Row(children: [
-              Expanded(child: Text('${list.length} نتيجة في كل الفترات')),
-              TextButton(
-                onPressed: () {
-                  _search.clear();
-                  _update(const TxFilter());
-                },
-                child: const Text('مسح الفلاتر'),
-              ),
-            ]),
+            child: Row(
+              children: [
+                Expanded(child: Text('${list.length} نتيجة في كل الفترات')),
+                TextButton(
+                  onPressed: () {
+                    _search.clear();
+                    _update(const TxFilter());
+                  },
+                  child: const Text('مسح الفلاتر'),
+                ),
+              ],
+            ),
           )
         else
           const PeriodHeader(),
@@ -167,16 +170,31 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         Expanded(
           child: list.isEmpty
               ? Center(child: Text(searching ? 'لا توجد نتائج' : 'لا توجد حركات في هذا الشهر'))
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 96),
-                  itemCount: list.length,
-                  itemBuilder: (context, i) {
-                    final t = list[i];
-                    return TransactionTile(
-                      t,
-                      onTap: () => openTransactionEditor(context, t),
-                      onDelete: () async {
-                        if (await confirmDelete(context) == true) await s.run((r) => r.deleteTransaction(t.id));
+              : Builder(
+                  builder: (context) {
+                    final days = groupByDay(list);
+                    return ListView.builder(
+                      padding: const EdgeInsets.only(top: 6, bottom: 96),
+                      itemCount: days.length,
+                      itemBuilder: (context, i) {
+                        final day = days[i];
+                        return DayCard(
+                          date: day.first.date,
+                          txs: day,
+                          children: [
+                            for (final t in day)
+                              TransactionTile(
+                                t,
+                                showDate: false,
+                                onTap: () => openTransactionEditor(context, t),
+                                onDelete: () async {
+                                  if (await confirmDelete(context) == true) {
+                                    await s.run((r) => r.deleteTransaction(t.id));
+                                  }
+                                },
+                              ),
+                          ],
+                        );
                       },
                     );
                   },
