@@ -134,6 +134,39 @@ void main() {
     await settleWithDb(tester);
     expect(state.balanceOf(1), -300000);
   });
+
+  testWidgets('حركات الحساب تظهر في كارت لكل يوم مع إجمالي اليوم', (tester) async {
+    tester.view.physicalSize = const Size(900, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late AppState state;
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
+    await tester.runAsync(() async {
+      await initializeDateFormatting('ar');
+      final food = (await repo.getCategories(type: 'expense')).first;
+      final salary = (await repo.getCategories(type: 'income')).first;
+      await repo.addTransaction(type: TxType.expense, amount: 36000, date: now, accountId: 1, categoryId: food.id);
+      await repo.addTransaction(type: TxType.income, amount: 250000, date: now, accountId: 1, categoryId: salary.id);
+      await repo.addTransaction(type: TxType.expense, amount: 17000, date: yesterday, accountId: 1, categoryId: food.id);
+      await repo.addTransaction(type: TxType.expense, amount: 9000, date: yesterday, accountId: 1, categoryId: food.id);
+      state = AppState(repo);
+      await state.init();
+    });
+    await tester.pumpWidget(ChangeNotifierProvider.value(value: state, child: const WallitApp()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الحسابات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('نقدي').first);
+    await settleWithDb(tester);
+
+    expect(find.textContaining('اليوم •'), findsOneWidget);
+    expect(find.textContaining('أمس •'), findsOneWidget);
+    // إجمالي اليوم: وارد ٢٬٥٠٠ وصادر ٣٦٠، وأمس صادر ٢٦٠ فقط.
+    expect(find.text('+ ${state.fmt(250000)}'), findsWidgets);
+    expect(find.text('- ${state.fmt(36000)}'), findsWidgets);
+    expect(find.text('- ${state.fmt(26000)}'), findsOneWidget);
+  });
 }
 
 /// يترك استعلامات قاعدة البيانات الحقيقية تكتمل بين إطارات الاختبار.

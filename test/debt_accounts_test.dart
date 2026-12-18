@@ -11,6 +11,7 @@ import 'package:wallit/data/finance_repository.dart';
 import 'package:wallit/data/models.dart';
 import 'package:wallit/state/app_state.dart';
 import 'package:wallit/ui/screens/accounts_screen.dart';
+import 'package:wallit/ui/screens/debt_panel.dart';
 
 import 'accounts_test.dart' show settleWithDb;
 
@@ -209,7 +210,8 @@ void main() {
     expect(find.text('المبلغ المستحق عليك'), findsOneWidget);
     expect(find.textContaining('المتاح للاستخدام'), findsOneWidget);
     expect(find.textContaining('القسط الجاي'), findsOneWidget);
-    expect(find.text('لابتوب'), findsOneWidget);
+    // خطة الأقساط داخل لوحة الدين (الملاحظة تظهر كمان تحت حركة الشراء).
+    expect(find.descendant(of: find.byType(DebtPanel), matching: find.text('لابتوب')), findsOneWidget);
     expect(find.textContaining('مدفوع 0 من 6'), findsOneWidget);
     expect(find.text('سداد'), findsOneWidget);
     expect(find.text('شراء بالتقسيط'), findsOneWidget);
