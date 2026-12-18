@@ -52,29 +52,110 @@ class TransactionTile extends StatelessWidget {
           : (accountId == t.toAccountId ? 'تحويل وارد' : 'تحويل صادر'),
       _ => t.itemName ?? t.categoryName ?? '—',
     };
-    final subtitle = [
-      if (isTransfer) '${t.accountId == null ? 'مصدر خارجي' : (t.accountName ?? '؟')} ← ${t.toAccountName ?? '؟'}',
-      if (!isTransfer && t.itemName != null && t.categoryName != null) t.categoryName!,
-      if (!isTransfer && accountId == null && t.accountName != null) t.accountName!,
-      if (showDate) DateFormat('d MMM yyyy', 'ar').format(t.date),
-      if (t.note != null) t.note!,
-    ].join(' • ');
+    final muted = scheme.onSurfaceVariant;
+    final textTheme = Theme.of(context).textTheme;
+    final chips = <Widget>[
+      if (!isTransfer && t.itemName != null && t.categoryName != null)
+        _Chip(icon: Icons.category_outlined, label: t.categoryName!, color: color),
+      if (!isTransfer && accountId == null && t.accountName != null)
+        _Chip(icon: Icons.account_balance_wallet_outlined, label: t.accountName!, color: muted),
+      if (isTransfer)
+        _Chip(
+          icon: Icons.swap_horiz,
+          label: '${t.accountId == null ? 'مصدر خارجي' : (t.accountName ?? '؟')} ← ${t.toAccountName ?? '؟'}',
+          color: muted,
+        ),
+    ];
 
-    return ListTile(
-      leading: IconBadge(icon: icon, color: color),
-      title: Text(title),
-      subtitle: subtitle.isEmpty ? null : Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Text('$prefix${s.fmt(t.amount)}', style: TextStyle(fontWeight: FontWeight.bold, color: amountColor)),
-          if (runningBalance != null)
-            Text(s.fmt(runningBalance!), style: Theme.of(context).textTheme.bodySmall),
-        ],
-      ),
+    return InkWell(
       onTap: onTap,
       onLongPress: onDelete,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconBadge(icon: icon, color: color),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '$prefix${s.fmt(t.amount)}',
+                            style: TextStyle(fontWeight: FontWeight.bold, color: amountColor),
+                          ),
+                          if (showDate)
+                            Text(
+                              DateFormat('d MMMM', 'ar').format(t.date),
+                              style: textTheme.bodySmall?.copyWith(color: muted),
+                            ),
+                          if (runningBalance != null)
+                            Text(s.fmt(runningBalance!), style: textTheme.bodySmall?.copyWith(color: muted)),
+                        ],
+                      ),
+                    ],
+                  ),
+                  if (chips.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: chips),
+                    ),
+                  if (t.note != null && t.note!.trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        t.note!,
+                        style: textTheme.bodySmall?.copyWith(color: muted, fontSize: 13),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
+}
+
+/// شارة صغيرة ملوّنة لمعلومة من معلومات الحركة (الفئة، الحساب، التحويل).
+class _Chip extends StatelessWidget {
+  const _Chip({required this.icon, required this.label, required this.color});
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    ),
+  );
 }
