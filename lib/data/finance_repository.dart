@@ -502,31 +502,68 @@ class FinanceRepository {
   }
 
   // ───────────── الميزانيات ─────────────
-  Future<void> setBudget(int categoryId, int amount) async {
+  /// يحفظ ميزانية لفئة كلها ([itemIds] فاضية) أو لبند واحد أو أكثر منها مجتمعين.
+  /// [budgetId] لتعديل ميزانية موجودة. لو مفيش، وفيه ميزانية لنفس الفئة بنفس البنود بالظبط، بتتعدل هي بدل التكرار.
+  /// يرجع معرّف الميزانية.
+  Future<int> setBudget(int categoryId, int amount, {List<int> itemIds = const [], int? budgetId}) async {
     if (amount <= 0) throw ArgumentError('budget must be > 0');
-    await _db.insert(
-      'budgets',
-      {'category_id': categoryId, 'amount': amount, 'created_at': _now()},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    final items = itemIds.toSet();
+    return _db.transaction((tx) async {
+      var id = budgetId;
+      if (id == null) {
+        for (final b in await tx.query('budgets', columns: ['id'], where: 'category_id = ?', whereArgs: [categoryId])) {
+          final bid = b['id'] as int;
+          final rows = await tx.query('budget_items', columns: ['item_id'], where: 'budget_id = ?', whereArgs: [bid]);
+          final existing = rows.map((r) => r['item_id'] as int).toSet();
+          if (existing.length == items.length && existing.containsAll(items)) {
+            id = bid;
+            break;
+          }
+        }
+      }
+      if (id == null) {
+        id = await tx.insert('budgets', {'category_id': categoryId, 'amount': amount, 'created_at': _now()});
+      } else {
+        await tx.update('budgets', {'category_id': categoryId, 'amount': amount}, where: 'id = ?', whereArgs: [id]);
+        await tx.delete('budget_items', where: 'budget_id = ?', whereArgs: [id]);
+      }
+      for (final item in items) {
+        await tx.insert('budget_items', {'budget_id': id, 'item_id': item});
+      }
+      return id;
+    });
   }
 
-  Future<void> removeBudget(int categoryId) =>
-      _db.delete('budgets', where: 'category_id = ?', whereArgs: [categoryId]);
+  Future<void> removeBudget(int budgetId) => _db.delete('budgets', where: 'id = ?', whereArgs: [budgetId]);
 
   /// حالة كل ميزانية في الفترة: الحد والمصروف الفعلي. الأعلى استهلاكاً أولاً.
+  /// ميزانية البنود بتحسب مصروف البنود دي بس، وميزانية الفئة بتحسب الفئة كلها.
   Future<List<BudgetStatus>> getBudgets(FinancialPeriod period) async {
     final rows = await _db.rawQuery('''
-      SELECT b.category_id, b.amount, c.name, c.icon, c.color,
+      SELECT b.id, b.category_id, b.amount, c.name, c.icon, c.color,
         COALESCE((SELECT SUM(t.amount) FROM transactions t
-          WHERE t.category_id = b.category_id AND t.type = 'expense' AND t.date BETWEEN ? AND ?), 0) AS spent
+          WHERE t.category_id = b.category_id AND t.type = 'expense' AND t.date BETWEEN ? AND ?
+            AND (NOT EXISTS (SELECT 1 FROM budget_items bi WHERE bi.budget_id = b.id)
+              OR t.item_id IN (SELECT bi.item_id FROM budget_items bi WHERE bi.budget_id = b.id))), 0) AS spent
       FROM budgets b JOIN categories c ON c.id = b.category_id
       WHERE c.is_archived = 0
     ''', [dateKey(period.start), dateKey(period.end)]);
-    final list = rows
-        .map((r) => BudgetStatus(r['category_id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int,
-            r['amount'] as int, r['spent'] as int))
-        .toList();
+    final itemRows = await _db.rawQuery('''
+      SELECT bi.budget_id, i.id, i.name FROM budget_items bi JOIN items i ON i.id = bi.item_id
+      ORDER BY i.sort_order, i.id
+    ''');
+    final ids = <int, List<int>>{}, names = <int, List<String>>{};
+    for (final r in itemRows) {
+      final bid = r['budget_id'] as int;
+      (ids[bid] ??= []).add(r['id'] as int);
+      (names[bid] ??= []).add(r['name'] as String);
+    }
+    final list = rows.map((r) {
+      final id = r['id'] as int;
+      return BudgetStatus(r['category_id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int,
+          r['amount'] as int, r['spent'] as int,
+          id: id, itemIds: ids[id] ?? const [], itemNames: names[id] ?? const []);
+    }).toList();
     list.sort((a, b) => b.ratio.compareTo(a.ratio));
     return list;
   }

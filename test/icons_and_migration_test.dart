@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:wallit/core/period.dart';
 import 'package:wallit/data/app_database.dart';
 import 'package:wallit/data/finance_repository.dart';
 import 'package:wallit/data/seed_data.dart';
@@ -89,6 +90,35 @@ void main() {
     expect(await repo.netWorth(), 6000 + 1000 - 3000 + 2000);
     expect(iconByKey.containsKey('installments'), isTrue);
     expect(fund, greaterThan(valu));
+    await db.close();
+  });
+
+  test('ترقية الإصدار 7 إلى 8 تحافظ على الميزانيات وتسمح بميزانيات بنود لنفس الفئة', () async {
+    final path = '${Directory.systemTemp.createTempSync().path}/v7.db';
+    final v7 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 7,
+          onCreate: (db, _) async {
+            for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7]) {
+              await db.execute(sql);
+            }
+            await AppDatabase.seed(db);
+          },
+        ));
+    final food = (await v7.query('categories', where: 'name = ?', whereArgs: ['طعام'])).single['id'] as int;
+    await v7.insert('budgets', {'category_id': food, 'amount': 1000000, 'created_at': DateTime.now().toIso8601String()});
+    await v7.close();
+
+    final db = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    final repo = FinanceRepository(db);
+    final period = FinancialPeriod.forDate(DateTime.now(), 1);
+    final old = (await repo.getBudgets(period)).single;
+    expect(old.limit, 1000000);
+    expect(old.isWholeCategory, isTrue);
+    final item = (await repo.getCategories(type: 'expense')).firstWhere((c) => c.id == food).items.first;
+    await repo.setBudget(food, 300000, itemIds: [item.id]);
+    expect((await repo.getBudgets(period)).length, 2);
+    expect(await db.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
     await db.close();
   });
 }

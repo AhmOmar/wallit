@@ -450,13 +450,28 @@ class PeriodSummary {
 }
 
 class BudgetStatus {
+  final int id;
   final int categoryId;
-  final String name;
+  final String categoryName;
   final String icon;
   final int color;
   final int limit;
   final int spent;
-  const BudgetStatus(this.categoryId, this.name, this.icon, this.color, this.limit, this.spent);
+
+  /// بنود الميزانية. فاضية = الفئة كلها.
+  final List<int> itemIds;
+  final List<String> itemNames;
+  const BudgetStatus(this.categoryId, this.categoryName, this.icon, this.color, this.limit, this.spent,
+      {this.id = 0, this.itemIds = const [], this.itemNames = const []});
+
+  bool get isWholeCategory => itemIds.isEmpty;
+
+  /// اسم الميزانية: الفئة، أو البنود ومعاها الفئة (مثلاً "خضار + فاكهة • طعام").
+  String get name => isWholeCategory ? categoryName : '${itemNames.join(' + ')} • $categoryName';
+
+  /// هل مصروف على [categoryId]/[itemId] بيتحسب في الميزانية دي.
+  bool covers(int? categoryId, int? itemId) =>
+      categoryId == this.categoryId && (isWholeCategory || (itemId != null && itemIds.contains(itemId)));
 
   double get ratio => limit == 0 ? 0 : spent / limit;
   int get remaining => limit - spent;
