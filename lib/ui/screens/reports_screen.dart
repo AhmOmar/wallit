@@ -29,10 +29,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
   int? _accountId;
   String _type = 'expense';
 
+  /// مدة التحليل: null = الشهر المختار في التطبيق، وإلا شهر تاني أو كذا شهر أو من تاريخ لتاريخ.
+  FinancialPeriod? _range;
+  _RangeKind _rangeKind = _RangeKind.month;
+
   /// آخر طلب اتحمّل، عشان نحمّل تاني بس لما الفترة أو الحساب أو النوع يتغير، أو البيانات تتحدث.
   String? _loadedKey;
 
-  String _key(AppState s) => '${s.period.start}|$_accountId|$_type|${identityHashCode(s.summary)}';
+  String _key(AppState s) => '${s.period.start}|${_range?.start}|${_range?.end}|$_accountId|$_type|${identityHashCode(s.summary)}';
 
   Future<void> _load(AppState s) async {
     final key = _key(s);
@@ -42,7 +46,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final latest = FinancialPeriod.forDate(DateTime.now(), startDay);
     final periods = FinancialPeriod.reportWindow(startDay, selected, latest);
     final m = await s.repo.monthlyTotals(periods, accountId: _accountId);
-    final c = await s.repo.categoryTotals(selected, _type, accountId: _accountId);
+    final c = await s.repo.categoryTotals(_range ?? selected, _type, accountId: _accountId);
     if (mounted && _loadedKey == key) {
       setState(() {
         _months = m;
@@ -163,7 +167,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     String pct(int v, {int digits = 0}) =>
         '\u2066${NumberFormat.decimalPercentPattern(locale: lc, decimalDigits: digits).format(total == 0 ? 0 : v / total)}\u2069';
     final amountColor = isExpense ? AppColors.expense : AppColors.income;
-    final month = DateFormat('MMMM yyyy', lc).format(s.period.nameMonth);
 
     return Card(
       child: Padding(
@@ -189,7 +192,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     children: [
                       Text(isExpense ? tr('تحليل المصروفات') : tr('تحليل الدخل'),
                           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                      Text(month, style: theme.textTheme.bodySmall),
+                      _rangeButton(s, theme),
                     ],
                   ),
                 ),
@@ -200,7 +203,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Text(
-                  isExpense ? tr('مفيش مصروفات مسجلة في الشهر ده') : tr('مفيش دخل مسجل في الشهر ده'),
+                  isExpense ? tr('مفيش مصروفات مسجلة في المدة دي') : tr('مفيش دخل مسجل في المدة دي'),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                 ),
@@ -265,6 +268,89 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
       ),
     );
+  }
+
+  /// اسم مدة التحليل الحالية: "ديسمبر 2026"، أو "أكتوبر 2026 – ديسمبر 2026"، أو "1 ديس 2026 – 15 ديس 2026".
+  String _rangeLabel(AppState s) {
+    final r = _range ?? s.period;
+    final month = DateFormat('MMMM yyyy', lc);
+    switch (_rangeKind) {
+      case _RangeKind.month:
+        return month.format(r.nameMonth);
+      case _RangeKind.months:
+        final from = FinancialPeriod.forDate(r.start, s.settings.monthStartDay).nameMonth;
+        return '\u2067${month.format(from)} – ${month.format(r.nameMonth)}\u2069';
+      case _RangeKind.dates:
+        final d = DateFormat('d MMM yyyy', lc);
+        return '\u2067${d.format(r.start)} – ${d.format(r.end)}\u2069';
+    }
+  }
+
+  /// زرار المدة تحت عنوان التحليل: يفتح قائمة (شهر واحد، أكتر من شهر، بين تاريخين).
+  Widget _rangeButton(AppState s, ThemeData theme) => PopupMenuButton<_RangeKind>(
+        key: const Key('report-range'),
+        tooltip: tr('اختار المدة'),
+        onSelected: (k) => _pickRange(s, k),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: _RangeKind.month, child: Text(tr('شهر واحد'))),
+          PopupMenuItem(value: _RangeKind.months, child: Text(tr('أكتر من شهر'))),
+          PopupMenuItem(value: _RangeKind.dates, child: Text(tr('من تاريخ لتاريخ'))),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.date_range, size: 16, color: theme.colorScheme.primary),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(_rangeLabel(s),
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
+            ),
+            Icon(Icons.arrow_drop_down, size: 18, color: theme.colorScheme.primary),
+          ]),
+        ),
+      );
+
+  Future<void> _pickRange(AppState s, _RangeKind kind) async {
+    final periods = s.availablePeriods.reversed.toList(); // الأحدث الأول
+    final current = _range ?? s.period;
+    FinancialPeriod? picked;
+    switch (kind) {
+      case _RangeKind.month:
+        picked = await showDialog<FinancialPeriod>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text(tr('اختار الشهر')),
+            children: [
+              for (final p in periods)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, p),
+                  child: Text(DateFormat('MMMM yyyy', lc).format(p.nameMonth),
+                      style: TextStyle(fontWeight: p == current ? FontWeight.w800 : null)),
+                ),
+            ],
+          ),
+        );
+      case _RangeKind.months:
+        picked = await showDialog<FinancialPeriod>(
+          context: context,
+          builder: (_) => _MonthsRangeDialog(periods: periods.reversed.toList(), selected: s.period),
+        );
+      case _RangeKind.dates:
+        final r = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2000),
+          lastDate: DateTime.now().add(const Duration(days: 366)),
+          initialDateRange: DateTimeRange(start: current.start, end: current.end),
+          helpText: tr('من تاريخ لتاريخ'),
+        );
+        if (r != null) picked = FinancialPeriod(r.start, DateTime(r.end.year, r.end.month, r.end.day));
+    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      _rangeKind = kind;
+      // الشهر المختار في التطبيق نفسه: نرجع نمشي معاه لو اتغير من الشاشة الرئيسية.
+      _range = kind == _RangeKind.month && picked == s.period ? null : picked;
+    });
   }
 
   Widget _averages(AppState s, List<MonthTotals> months) {
@@ -349,6 +435,67 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     );
   }
+}
+
+enum _RangeKind { month, months, dates }
+
+/// اختيار كذا شهر مالي ورا بعض: من شهر لحد شهر.
+class _MonthsRangeDialog extends StatefulWidget {
+  const _MonthsRangeDialog({required this.periods, required this.selected});
+
+  /// كل الشهور المتاحة من الأقدم للأحدث.
+  final List<FinancialPeriod> periods;
+  final FinancialPeriod selected;
+
+  @override
+  State<_MonthsRangeDialog> createState() => _MonthsRangeDialogState();
+}
+
+class _MonthsRangeDialogState extends State<_MonthsRangeDialog> {
+  late int _from;
+  late int _to;
+
+  @override
+  void initState() {
+    super.initState();
+    final i = widget.periods.indexOf(widget.selected);
+    _to = i < 0 ? widget.periods.length - 1 : i;
+    _from = (_to - 2).clamp(0, _to); // افتراضياً آخر 3 شهور
+  }
+
+  Widget _dropdown(String label, int value, ValueChanged<int> onChanged) => DropdownButtonFormField<int>(
+        initialValue: value,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (var i = 0; i < widget.periods.length; i++)
+            DropdownMenuItem(value: i, child: Text(DateFormat('MMMM yyyy', lc).format(widget.periods[i].nameMonth))),
+        ],
+        onChanged: (v) => onChanged(v!),
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr('أكتر من شهر')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          _dropdown(tr('من شهر'), _from, (v) => setState(() {
+                _from = v;
+                if (_to < v) _to = v;
+              })),
+          const SizedBox(height: 12),
+          _dropdown(tr('لحد شهر'), _to, (v) => setState(() {
+                _to = v;
+                if (_from > v) _from = v;
+              })),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('إلغاء'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+                context, FinancialPeriod(widget.periods[_from].start, widget.periods[_to].end)),
+            child: Text(tr('عرض')),
+          ),
+        ],
+      );
 }
 
 class _Slice {
