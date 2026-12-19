@@ -167,7 +167,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
     if (!mounted) return;
     final alert = [
-      if (_type == TxType.expense) budgetAlertFor(s, _category?.id),
+      if (_type == TxType.expense) budgetAlertFor(s, _category?.id, _item?.id),
       // مصروف على كارت ائتمان أو تطبيق تمويل: نحذّر لو قرّب من الحد.
       if (_type == TxType.expense)
         if (s.accountById(accountId) case final a?)

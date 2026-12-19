@@ -224,8 +224,12 @@ const enStrings = <String, String>{
   'متوسط المصروف': 'Average expenses',
   'نسبة التوفير': 'Savings rate',
   'ميزانية جديدة': 'New budget',
-  'حدد ميزانية شهرية لأي فئة مصروف، وهننبهك لما تقرب من الحد.':
-      'Set a monthly budget for any expense category, and we\'ll alert you when you get close to the limit.',
+  'الميزانية على': 'Budget covers',
+  'اختار بند أو أكثر عشان الميزانية تحسب مصروفهم مع بعض بس، أو سيبها على الفئة كلها.':
+      'Pick one or more items to budget only their combined spending, or keep it on the whole category.',
+  'الفئة كلها': 'Whole category',
+  'حدد ميزانية شهرية لأي فئة مصروف أو لبنود منها، وهننبهك لما تقرب من الحد.':
+      'Set a monthly budget for any expense category or some of its items, and we\'ll alert you when you get close to the limit.',
   'إجمالي الميزانيات': 'Total budgets',
   'صرفت {0} من {1} • متبقي {2}': 'Spent {0} of {1} • {2} left',
   'تجاوزت الميزانية بـ {0}': 'Over budget by {0}',

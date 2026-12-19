@@ -39,8 +39,40 @@ void main() {
 
     await repo.setBudget(food.id, 2000000); // تعديل الحد نفسه
     expect((await repo.getBudgets(may)).single.limit, 2000000);
-    await repo.removeBudget(food.id);
+    await repo.removeBudget(b.id);
     expect(await repo.getBudgets(may), isEmpty);
+  });
+
+  test('ميزانية لبند واحد أو أكثر داخل الفئة بتحسب مصروفهم بس', () async {
+    final a = food.items[0], b = food.items[1], c = food.items[2];
+    final whole = await repo.setBudget(food.id, 5000000);
+    final single = await repo.setBudget(food.id, 1000000, itemIds: [a.id]);
+    final combined = await repo.setBudget(food.id, 2000000, itemIds: [a.id, b.id]);
+    await repo.addTransaction(type: TxType.expense, amount: 300000, date: DateTime(2026, 5, 3), accountId: 1, categoryId: food.id, itemId: a.id);
+    await repo.addTransaction(type: TxType.expense, amount: 500000, date: DateTime(2026, 5, 4), accountId: 1, categoryId: food.id, itemId: b.id);
+    await repo.addTransaction(type: TxType.expense, amount: 700000, date: DateTime(2026, 5, 5), accountId: 1, categoryId: food.id, itemId: c.id);
+    await repo.addTransaction(type: TxType.expense, amount: 100000, date: DateTime(2026, 5, 6), accountId: 1, categoryId: food.id);
+
+    final list = await repo.getBudgets(may);
+    expect(list.length, 3);
+    BudgetStatus byId(int id) => list.firstWhere((x) => x.id == id);
+    expect(byId(whole).spent, 1600000);
+    expect(byId(whole).isWholeCategory, isTrue);
+    expect(byId(single).spent, 300000);
+    expect(byId(single).name, '${a.name} • ${food.name}');
+    expect(byId(combined).spent, 800000);
+    expect(byId(combined).itemNames, [a.name, b.name]);
+    expect(byId(combined).covers(food.id, b.id), isTrue);
+    expect(byId(combined).covers(food.id, c.id), isFalse);
+    expect(byId(combined).covers(food.id, null), isFalse);
+
+    // نفس البنود بترجع نفس الميزانية بدل ما تتكرر، وتعديل البنود بالمعرّف
+    expect(await repo.setBudget(food.id, 2500000, itemIds: [b.id, a.id]), combined);
+    await repo.setBudget(food.id, 2500000, itemIds: [c.id], budgetId: combined);
+    final edited = (await repo.getBudgets(may)).firstWhere((x) => x.id == combined);
+    expect(edited.itemIds, [c.id]);
+    expect(edited.spent, 700000);
+    expect((await repo.getBudgets(may)).length, 3);
   });
 
   test('البحث بالنص والنوع والحساب والفئة', () async {

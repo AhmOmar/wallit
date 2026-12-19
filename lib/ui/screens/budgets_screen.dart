@@ -13,7 +13,7 @@ import '../../l10n/l10n.dart';
 Color budgetColor(BudgetStatus b) =>
     b.isOver ? AppColors.expense : (b.isNear ? const Color(0xFFF59E0B) : AppColors.income);
 
-/// الميزانيات الشهرية: حد أقصى لكل فئة مصروف، مع شريط تقدم وتنبيه عند 80% و 100%.
+/// الميزانيات الشهرية: حد أقصى لفئة مصروف أو لبند أو أكثر منها، مع شريط تقدم وتنبيه عند 80% و 100%.
 class BudgetsScreen extends StatelessWidget {
   const BudgetsScreen({super.key});
 
@@ -36,7 +36,7 @@ class BudgetsScreen extends StatelessWidget {
           if (s.budgets.isEmpty)
             Padding(
               padding: EdgeInsets.all(32),
-              child: Text(tr('حدد ميزانية شهرية لأي فئة مصروف، وهننبهك لما تقرب من الحد.'), textAlign: TextAlign.center),
+              child: Text(tr('حدد ميزانية شهرية لأي فئة مصروف أو لبنود منها، وهننبهك لما تقرب من الحد.'), textAlign: TextAlign.center),
             )
           else ...[
             Card(
@@ -220,6 +220,9 @@ class _BudgetFormState extends State<_BudgetForm> {
   );
   late int? _categoryId = widget.existing?.categoryId;
 
+  /// البنود المختارة. فاضية = الفئة كلها.
+  late final Set<int> _itemIds = {...?widget.existing?.itemIds};
+
   @override
   void dispose() {
     _amount.dispose();
@@ -230,81 +233,132 @@ class _BudgetFormState extends State<_BudgetForm> {
     final amount = Money.parse(_amount.text);
     if (_categoryId == null || amount == null || amount == 0) return;
     final cat = _categoryId!;
-    await context.read<AppState>().run((r) => r.setBudget(cat, amount));
+    final items = _itemIds.toList();
+    final id = widget.existing?.id;
+    await context.read<AppState>().run((r) => r.setBudget(cat, amount, itemIds: items, budgetId: id));
     if (mounted) Navigator.pop(context);
   }
 
   Future<void> _remove() async {
-    final cat = _categoryId!;
-    await context.read<AppState>().run((r) => r.removeBudget(cat));
+    final id = widget.existing!.id;
+    await context.read<AppState>().run((r) => r.removeBudget(id));
     if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final used = s.budgets.map((b) => b.categoryId).toSet();
-    final cats = s.categoriesOf('expense').where((c) => c.id == _categoryId || !used.contains(c.id)).toList();
+    final cats = s.categoriesOf('expense');
+    final cat = cats.where((c) => c.id == _categoryId).firstOrNull;
+    // البنود المؤرشفة اللي لسه في الميزانية بتفضل ظاهرة عشان تقدر تشيلها.
+    final archived = [
+      if (widget.existing != null && cat != null)
+        for (var i = 0; i < widget.existing!.itemIds.length; i++)
+          if (!cat.items.any((it) => it.id == widget.existing!.itemIds[i]))
+            (id: widget.existing!.itemIds[i], name: widget.existing!.itemNames[i]),
+    ];
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom + 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.existing == null ? tr('ميزانية جديدة') : tr('تعديل الميزانية'),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          if (widget.existing == null)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final c in cats)
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.existing == null ? tr('ميزانية جديدة') : tr('تعديل الميزانية'),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            if (widget.existing == null)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final c in cats)
+                    ChoiceChip(
+                      avatar: Icon(iconFor(c.icon), size: 18, color: Color(c.color)),
+                      label: Text(c.name),
+                      selected: _categoryId == c.id,
+                      onSelected: (_) => setState(() {
+                        if (_categoryId != c.id) _itemIds.clear();
+                        _categoryId = c.id;
+                      }),
+                    ),
+                ],
+              )
+            else
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: IconBadge(icon: iconFor(widget.existing!.icon), color: Color(widget.existing!.color)),
+                title: Text(widget.existing!.categoryName),
+              ),
+            if (cat != null && (cat.items.isNotEmpty || archived.isNotEmpty)) ...[
+              const SizedBox(height: 16),
+              Text(tr('الميزانية على'), style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              Text(
+                tr('اختار بند أو أكثر عشان الميزانية تحسب مصروفهم مع بعض بس، أو سيبها على الفئة كلها.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
                   ChoiceChip(
-                    avatar: Icon(iconFor(c.icon), size: 18, color: Color(c.color)),
-                    label: Text(c.name),
-                    selected: _categoryId == c.id,
-                    onSelected: (_) => setState(() => _categoryId = c.id),
+                    label: Text(tr('الفئة كلها')),
+                    selected: _itemIds.isEmpty,
+                    onSelected: (_) => setState(_itemIds.clear),
                   ),
-              ],
-            )
-          else
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: IconBadge(icon: iconFor(widget.existing!.icon), color: Color(widget.existing!.color)),
-              title: Text(widget.existing!.name),
+                  for (final it in cat.items)
+                    FilterChip(
+                      avatar: it.icon == null ? null : Icon(iconFor(it.icon!), size: 18, color: Color(it.color ?? cat.color)),
+                      label: Text(it.name),
+                      selected: _itemIds.contains(it.id),
+                      onSelected: (on) => setState(() => on ? _itemIds.add(it.id) : _itemIds.remove(it.id)),
+                    ),
+                  for (final it in archived)
+                    FilterChip(
+                      label: Text(it.name),
+                      selected: _itemIds.contains(it.id),
+                      onSelected: (on) => setState(() => on ? _itemIds.add(it.id) : _itemIds.remove(it.id)),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 16),
+            TextField(
+              controller: _amount,
+              autofocus: widget.existing != null,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: tr('الحد الشهري'),
+                suffixText: Currencies.byCode(s.settings.currencyCode).symbol,
+              ),
             ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _amount,
-            autofocus: widget.existing != null,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: tr('الحد الشهري'),
-              suffixText: Currencies.byCode(s.settings.currencyCode).symbol,
-            ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: Text(tr('حفظ'))),
-          if (widget.existing != null)
-            TextButton.icon(
-              onPressed: _remove,
-              icon: const Icon(Icons.delete_outline),
-              label: Text(tr('حذف الميزانية')),
-            ),
-        ],
+            const SizedBox(height: 16),
+            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: Text(tr('حفظ'))),
+            if (widget.existing != null)
+              TextButton.icon(
+                onPressed: _remove,
+                icon: const Icon(Icons.delete_outline),
+                label: Text(tr('حذف الميزانية')),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
-/// رسالة تنبيه بعد تسجيل مصروف لو الفئة قربت أو تجاوزت ميزانيتها. ترجع null لو مفيش تنبيه.
-String? budgetAlertFor(AppState s, int? categoryId) {
-  final b = s.budgets.where((b) => b.categoryId == categoryId).firstOrNull;
-  if (b == null) return null;
-  if (b.isOver) return tr('تنبيه: تجاوزت ميزانية {0} بـ {1}', [b.name, s.fmt(-b.remaining)]);
-  if (b.isNear) return tr('تنبيه: استهلكت {0}% من ميزانية {1}', [(b.ratio * 100).round(), b.name]);
-  return null;
+/// رسالة تنبيه بعد تسجيل مصروف لو أي ميزانية بيدخل فيها (الفئة أو البند) قربت أو اتجاوزت. ترجع null لو مفيش تنبيه.
+String? budgetAlertFor(AppState s, int? categoryId, [int? itemId]) {
+  final msgs = [
+    for (final b in s.budgets.where((b) => b.covers(categoryId, itemId)))
+      if (b.isOver)
+        tr('تنبيه: تجاوزت ميزانية {0} بـ {1}', [b.name, s.fmt(-b.remaining)])
+      else if (b.isNear)
+        tr('تنبيه: استهلكت {0}% من ميزانية {1}', [(b.ratio * 100).round(), b.name]),
+  ];
+  return msgs.isEmpty ? null : msgs.join('\n');
 }

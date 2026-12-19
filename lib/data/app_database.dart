@@ -11,7 +11,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -69,7 +69,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -104,6 +104,11 @@ class AppDatabase {
     }
     if (from < 7) {
       for (final sql in migrationV7) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 8) {
+      for (final sql in migrationV8) {
         await db.execute(sql);
       }
     }
@@ -241,6 +246,30 @@ const migrationV7 = <String>[
   CREATE TABLE dismissed_suggestions (
     key TEXT PRIMARY KEY,
     created_at TEXT NOT NULL
+  )''',
+];
+
+/// الإصدار 8: ميزانية لبند واحد أو أكثر داخل الفئة.
+/// نشيل قيد UNIQUE من category_id (فئة واحدة ممكن يبقى لها أكثر من ميزانية: للفئة كلها ولبنود منها)،
+/// وجدول budget_items يحدد بنود كل ميزانية. ميزانية من غير بنود = الفئة كلها.
+/// يعمل والمفاتيح الأجنبية متوقفة (انظر onOpen) زي الإصدار 4، فنفس المعرّفات بتتنقل.
+const migrationV8 = <String>[
+  '''
+  CREATE TABLE budgets_v8 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    created_at TEXT NOT NULL
+  )''',
+  'INSERT INTO budgets_v8 (id, category_id, amount, created_at) SELECT id, category_id, amount, created_at FROM budgets',
+  'DROP TABLE budgets',
+  'ALTER TABLE budgets_v8 RENAME TO budgets',
+  'CREATE INDEX idx_budgets_category ON budgets(category_id)',
+  '''
+  CREATE TABLE budget_items (
+    budget_id INTEGER NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    PRIMARY KEY (budget_id, item_id)
   )''',
 ];
 
