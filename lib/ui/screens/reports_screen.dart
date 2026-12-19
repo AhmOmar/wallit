@@ -12,7 +12,8 @@ import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../../l10n/l10n.dart';
 
-/// التقارير: مقارنة الدخل والمصروف لحد 6 شهور مالية حوالين الشهر المختار، والمتوسطات، وأعلى فئات المصروف.
+/// التقارير: تحليل المصروفات والدخل حسب الفئة لكل حساب أو لكل الحسابات، ومقارنة الدخل والمصروف
+/// لحد 6 شهور مالية حوالين الشهر المختار، والمتوسطات.
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
@@ -22,31 +23,58 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen> {
   List<MonthTotals>? _months;
-  FinancialPeriod? _loadedFor;
+  List<CategoryTotal>? _cats;
+
+  /// الحساب اللي التقرير عنه (null = كل الحسابات)، ونوع التحليل: 'expense' أو 'income'.
+  int? _accountId;
+  String _type = 'expense';
+
+  /// مدة التحليل: null = الشهر المختار في التطبيق، وإلا شهر تاني أو كذا شهر أو من تاريخ لتاريخ.
+  FinancialPeriod? _range;
+  _RangeKind _rangeKind = _RangeKind.month;
+
+  /// آخر طلب اتحمّل، عشان نحمّل تاني بس لما الفترة أو الحساب أو النوع يتغير، أو البيانات تتحدث.
+  String? _loadedKey;
+
+  String _key(AppState s) => '${s.period.start}|${_range?.start}|${_range?.end}|$_accountId|$_type|${identityHashCode(s.summary)}';
 
   Future<void> _load(AppState s) async {
+    final key = _key(s);
+    _loadedKey = key;
     final startDay = s.settings.monthStartDay;
     final selected = s.period;
-    _loadedFor = selected;
     final latest = FinancialPeriod.forDate(DateTime.now(), startDay);
     final periods = FinancialPeriod.reportWindow(startDay, selected, latest);
-    final m = await s.repo.monthlyTotals(periods);
-    if (mounted && _loadedFor == selected) setState(() => _months = m);
+    final m = await s.repo.monthlyTotals(periods, accountId: _accountId);
+    final c = await s.repo.categoryTotals(_range ?? selected, _type, accountId: _accountId);
+    if (mounted && _loadedKey == key) {
+      setState(() {
+        _months = m;
+        _cats = c;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    if (_loadedFor != s.period) _load(s);
+    // حساب اتأرشف أو اتمسح: نرجع لكل الحسابات.
+    if (_accountId != null && !s.accounts.any((a) => a.id == _accountId)) _accountId = null;
+    if (_loadedKey != _key(s)) _load(s);
     final months = _months;
+    final cats = _cats;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(tr('التقارير'))),
-      body: months == null
+      body: months == null || cats == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
+                _accountPicker(s),
+                const SizedBox(height: 12),
+                _analysis(s, cats, theme),
+                const SizedBox(height: 12),
                 _averages(s, months),
                 const SizedBox(height: 12),
                 Card(
@@ -89,30 +117,240 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     ],
                   ),
                 ),
-                if ((s.summary?.expenseByCategory ?? const []).isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                          child: Text(tr('أعلى المصروفات في {0}', [DateFormat('MMMM', lc).format(s.period.nameMonth)]),
-                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                        ),
-                        for (final c in s.summary!.expenseByCategory.take(5))
-                          ListTile(
-                            leading: IconBadge(icon: iconFor(c.icon), color: Color(c.color), size: 36),
-                            title: Text(c.name),
-                            trailing: Text(s.fmt(c.total), style: const TextStyle(fontWeight: FontWeight.w600)),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
     );
+  }
+
+  /// اختيار الحساب: "كل الحسابات" وبعدها كل حساب بأيقونته ولونه.
+  Widget _accountPicker(AppState s) {
+    Widget chip(String label, IconData icon, Color color, int? id) {
+      final selected = _accountId == id;
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 8),
+        child: ChoiceChip(
+          avatar: Icon(icon, size: 18, color: selected ? Colors.white : color),
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: color,
+          labelStyle: TextStyle(color: selected ? Colors.white : null, fontWeight: FontWeight.w600),
+          onSelected: (_) => setState(() => _accountId = id),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          chip(tr('كل الحسابات'), Icons.account_balance_wallet_outlined, Theme.of(context).colorScheme.primary, null),
+          for (final a in s.accounts) chip(a.name, iconFor(a.icon), Color(a.color), a.id),
+        ],
+      ),
+    );
+  }
+
+  /// تحليل المصروفات أو الدخل حسب الفئة للحساب المختار في الشهر المختار: دونات بالنسب وقائمة بالمبالغ.
+  Widget _analysis(AppState s, List<CategoryTotal> cats, ThemeData theme) {
+    final isExpense = _type == 'expense';
+    final total = cats.fold(0, (a, c) => a + c.total);
+    // أعلى 5 فئات، والباقي يتجمع في "الفئات الأخرى" عشان الدونات تفضل مقروءة.
+    final slices = <_Slice>[
+      for (final c in cats.take(cats.length > 6 ? 5 : 6))
+        _Slice(c.name.isEmpty ? tr('بدون فئة') : c.name, Color(c.color), c.total),
+      if (cats.length > 6)
+        _Slice(tr('الفئات الأخرى'), theme.colorScheme.outline, cats.skip(5).fold(0, (a, c) => a + c.total),
+            ),
+    ];
+    String pct(int v, {int digits = 0}) =>
+        '\u2066${NumberFormat.decimalPercentPattern(locale: lc, decimalDigits: digits).format(total == 0 ? 0 : v / total)}\u2069';
+    final amountColor = isExpense ? AppColors.expense : AppColors.income;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'expense', label: Text(tr('المصروفات')), icon: const Icon(Icons.north_east)),
+                ButtonSegment(value: 'income', label: Text(tr('الدخل')), icon: const Icon(Icons.south_west)),
+              ],
+              showSelectedIcon: false,
+              selected: {_type},
+              onSelectionChanged: (v) => setState(() => _type = v.first),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(isExpense ? tr('تحليل المصروفات') : tr('تحليل الدخل'),
+                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      _rangeButton(s, theme),
+                    ],
+                  ),
+                ),
+                Text(s.fmt(total), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: amountColor)),
+              ],
+            ),
+            if (slices.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Text(
+                  isExpense ? tr('مفيش مصروفات مسجلة في المدة دي') : tr('مفيش دخل مسجل في المدة دي'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                ),
+              )
+            else ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 200,
+                child: PieChart(
+                  PieChartData(
+                    centerSpaceRadius: 48,
+                    sectionsSpace: 2,
+                    startDegreeOffset: -90,
+                    sections: [
+                      for (final sl in slices)
+                        PieChartSectionData(
+                          value: sl.total.toDouble(),
+                          color: sl.color,
+                          radius: 48,
+                          title: total == 0 || sl.total / total < 0.05 ? '' : pct(sl.total),
+                          titleStyle: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            shadows: [Shadow(color: Colors.black38, blurRadius: 2)],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (final sl in slices)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(color: sl.color, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: sl.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            TextSpan(
+                              text: '  ${pct(sl.total, digits: 1)}',
+                              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                            ),
+                          ]),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(s.fmt(sl.total), style: TextStyle(fontWeight: FontWeight.w700, color: amountColor)),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// اسم مدة التحليل الحالية: "ديسمبر 2026"، أو "أكتوبر 2026 – ديسمبر 2026"، أو "1 ديس 2026 – 15 ديس 2026".
+  String _rangeLabel(AppState s) {
+    final r = _range ?? s.period;
+    final month = DateFormat('MMMM yyyy', lc);
+    switch (_rangeKind) {
+      case _RangeKind.month:
+        return month.format(r.nameMonth);
+      case _RangeKind.months:
+        final from = FinancialPeriod.forDate(r.start, s.settings.monthStartDay).nameMonth;
+        return '\u2067${month.format(from)} – ${month.format(r.nameMonth)}\u2069';
+      case _RangeKind.dates:
+        final d = DateFormat('d MMM yyyy', lc);
+        return '\u2067${d.format(r.start)} – ${d.format(r.end)}\u2069';
+    }
+  }
+
+  /// زرار المدة تحت عنوان التحليل: يفتح قائمة (شهر واحد، أكتر من شهر، بين تاريخين).
+  Widget _rangeButton(AppState s, ThemeData theme) => PopupMenuButton<_RangeKind>(
+        key: const Key('report-range'),
+        tooltip: tr('اختار المدة'),
+        onSelected: (k) => _pickRange(s, k),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: _RangeKind.month, child: Text(tr('شهر واحد'))),
+          PopupMenuItem(value: _RangeKind.months, child: Text(tr('أكتر من شهر'))),
+          PopupMenuItem(value: _RangeKind.dates, child: Text(tr('من تاريخ لتاريخ'))),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.date_range, size: 16, color: theme.colorScheme.primary),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(_rangeLabel(s),
+                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
+            ),
+            Icon(Icons.arrow_drop_down, size: 18, color: theme.colorScheme.primary),
+          ]),
+        ),
+      );
+
+  Future<void> _pickRange(AppState s, _RangeKind kind) async {
+    final periods = s.availablePeriods.reversed.toList(); // الأحدث الأول
+    final current = _range ?? s.period;
+    FinancialPeriod? picked;
+    switch (kind) {
+      case _RangeKind.month:
+        picked = await showDialog<FinancialPeriod>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text(tr('اختار الشهر')),
+            children: [
+              for (final p in periods)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, p),
+                  child: Text(DateFormat('MMMM yyyy', lc).format(p.nameMonth),
+                      style: TextStyle(fontWeight: p == current ? FontWeight.w800 : null)),
+                ),
+            ],
+          ),
+        );
+      case _RangeKind.months:
+        picked = await showDialog<FinancialPeriod>(
+          context: context,
+          builder: (_) => _MonthsRangeDialog(periods: periods.reversed.toList(), selected: s.period),
+        );
+      case _RangeKind.dates:
+        final r = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2000),
+          lastDate: DateTime.now().add(const Duration(days: 366)),
+          initialDateRange: DateTimeRange(start: current.start, end: current.end),
+          helpText: tr('من تاريخ لتاريخ'),
+        );
+        if (r != null) picked = FinancialPeriod(r.start, DateTime(r.end.year, r.end.month, r.end.day));
+    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      _rangeKind = kind;
+      // الشهر المختار في التطبيق نفسه: نرجع نمشي معاه لو اتغير من الشاشة الرئيسية.
+      _range = kind == _RangeKind.month && picked == s.period ? null : picked;
+    });
   }
 
   Widget _averages(AppState s, List<MonthTotals> months) {
@@ -197,6 +435,74 @@ class _ReportsScreenState extends State<ReportsScreen> {
       ),
     );
   }
+}
+
+enum _RangeKind { month, months, dates }
+
+/// اختيار كذا شهر مالي ورا بعض: من شهر لحد شهر.
+class _MonthsRangeDialog extends StatefulWidget {
+  const _MonthsRangeDialog({required this.periods, required this.selected});
+
+  /// كل الشهور المتاحة من الأقدم للأحدث.
+  final List<FinancialPeriod> periods;
+  final FinancialPeriod selected;
+
+  @override
+  State<_MonthsRangeDialog> createState() => _MonthsRangeDialogState();
+}
+
+class _MonthsRangeDialogState extends State<_MonthsRangeDialog> {
+  late int _from;
+  late int _to;
+
+  @override
+  void initState() {
+    super.initState();
+    final i = widget.periods.indexOf(widget.selected);
+    _to = i < 0 ? widget.periods.length - 1 : i;
+    _from = (_to - 2).clamp(0, _to); // افتراضياً آخر 3 شهور
+  }
+
+  Widget _dropdown(String label, int value, ValueChanged<int> onChanged) => DropdownButtonFormField<int>(
+        initialValue: value,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (var i = 0; i < widget.periods.length; i++)
+            DropdownMenuItem(value: i, child: Text(DateFormat('MMMM yyyy', lc).format(widget.periods[i].nameMonth))),
+        ],
+        onChanged: (v) => onChanged(v!),
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(tr('أكتر من شهر')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          _dropdown(tr('من شهر'), _from, (v) => setState(() {
+                _from = v;
+                if (_to < v) _to = v;
+              })),
+          const SizedBox(height: 12),
+          _dropdown(tr('لحد شهر'), _to, (v) => setState(() {
+                _to = v;
+                if (_from > v) _from = v;
+              })),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('إلغاء'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+                context, FinancialPeriod(widget.periods[_from].start, widget.periods[_to].end)),
+            child: Text(tr('عرض')),
+          ),
+        ],
+      );
+}
+
+class _Slice {
+  const _Slice(this.name, this.color, this.total);
+  final String name;
+  final Color color;
+  final int total;
 }
 
 class _Legend extends StatelessWidget {

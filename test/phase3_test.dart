@@ -57,6 +57,34 @@ void main() {
     expect((await repo.searchTransactions(TxFilter(from: DateTime(2026, 5, 1)))).length, 2);
   });
 
+  test('تقرير المصروفات والدخل لكل حساب حسب الفئة', () async {
+    final bank = await repo.addAccount('البنك', 'bank');
+    final transport = (await repo.getCategories(type: 'expense')).firstWhere((c) => c.id != food.id);
+    await repo.addTransaction(type: TxType.expense, amount: 3000, date: DateTime(2026, 5, 3), accountId: 1, categoryId: food.id);
+    await repo.addTransaction(type: TxType.expense, amount: 1000, date: DateTime(2026, 5, 4), accountId: bank, categoryId: food.id);
+    await repo.addTransaction(type: TxType.expense, amount: 5000, date: DateTime(2026, 5, 5), accountId: bank, categoryId: transport.id);
+    await repo.addTransaction(type: TxType.expense, amount: 400, date: DateTime(2026, 5, 6), accountId: bank);
+    await repo.addTransaction(type: TxType.income, amount: 9000, date: DateTime(2026, 5, 1), accountId: bank, categoryId: salary.id);
+    await repo.addTransaction(type: TxType.transfer, amount: 700, date: DateTime(2026, 5, 5), accountId: bank, toAccountId: 1);
+    await repo.addTransaction(type: TxType.expense, amount: 9999, date: DateTime(2026, 6, 5), accountId: bank, categoryId: food.id);
+
+    final all = await repo.categoryTotals(may, 'expense');
+    expect(all.map((c) => c.total), [5000, 4000, 400]);
+    expect(all.first.categoryId, transport.id);
+
+    final bankExp = await repo.categoryTotals(may, 'expense', accountId: bank);
+    expect(bankExp.map((c) => c.total), [5000, 1000, 400]);
+    expect(bankExp.last.name, ''); // من غير فئة
+
+    expect((await repo.categoryTotals(may, 'income', accountId: bank)).single.total, 9000);
+    expect(await repo.categoryTotals(may, 'income', accountId: 1), isEmpty);
+
+    final t = (await repo.monthlyTotals([may], accountId: bank)).single;
+    expect(t.income, 9000);
+    expect(t.expense, 6400);
+    expect((await repo.monthlyTotals([may], accountId: 1)).single.expense, 3000);
+  });
+
   test('إجماليات الشهور وتصدير CSV', () async {
     await repo.addTransaction(type: TxType.income, amount: 5000000, date: DateTime(2026, 4, 3), accountId: 1, categoryId: salary.id);
     await repo.addTransaction(type: TxType.expense, amount: 1250500, date: DateTime(2026, 5, 3), accountId: 1, categoryId: food.id, note: 'سوق, خضار');
