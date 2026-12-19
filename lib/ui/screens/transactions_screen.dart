@@ -10,6 +10,7 @@ import '../widgets/icons.dart';
 import '../widgets/period_header.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_transaction_screen.dart';
+import '../../l10n/l10n.dart';
 
 /// الحركات: بدون بحث تعرض الشهر المالي الحالي، ومع البحث أو الفلاتر تبحث في كل الحركات.
 class TransactionsScreen extends StatefulWidget {
@@ -82,7 +83,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             controller: _search,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
-              hintText: 'ابحث في الحركات: ملاحظة، فئة، بند، حساب',
+              hintText: tr('ابحث في الحركات: ملاحظة، فئة، بند، حساب'),
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(
@@ -107,10 +108,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             children: [
               for (final (t, label) in [
-                (TxType.expense, 'مصروف'),
-                (TxType.income, 'دخل'),
-                (TxType.transfer, 'تحويل'),
-                (TxType.saving, 'ادخار'),
+                (TxType.expense, tr('مصروف')),
+                (TxType.income, tr('دخل')),
+                (TxType.transfer, tr('تحويل')),
+                (TxType.saving, tr('ادخار')),
               ])
                 Padding(
                   padding: const EdgeInsetsDirectional.only(end: 8),
@@ -124,10 +125,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 padding: const EdgeInsetsDirectional.only(end: 8),
                 child: InputChip(
                   avatar: const Icon(Icons.account_balance_wallet_outlined, size: 18),
-                  label: Text(account?.name ?? 'كل الحسابات'),
+                  label: Text(account?.name ?? tr('كل الحسابات')),
                   selected: account != null,
                   onPressed: () async {
-                    final id = await _pick<int>(context, 'الحساب', [
+                    final id = await _pick<int>(context, tr('الحساب'), [
                       for (final a in s.accounts) (a.id, a.name, iconFor(a.icon), Color(a.color)),
                     ]);
                     if (id != null) _update(_copy(accountId: id == -1 ? null : id));
@@ -136,10 +137,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ),
               InputChip(
                 avatar: const Icon(Icons.category_outlined, size: 18),
-                label: Text(category?.name ?? 'كل الفئات'),
+                label: Text(category?.name ?? tr('كل الفئات')),
                 selected: category != null,
                 onPressed: () async {
-                  final id = await _pick<int>(context, 'الفئة', [
+                  final id = await _pick<int>(context, tr('الفئة'), [
                     for (final c in s.categories) (c.id, c.name, iconFor(c.icon), Color(c.color)),
                   ]);
                   if (id != null) _update(_copy(categoryId: id == -1 ? null : id));
@@ -153,13 +154,13 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
             child: Row(
               children: [
-                Expanded(child: Text('${list.length} نتيجة في كل الفترات')),
+                Expanded(child: Text(tr('{0} نتيجة في كل الفترات', [list.length]))),
                 TextButton(
                   onPressed: () {
                     _search.clear();
                     _update(const TxFilter());
                   },
-                  child: const Text('مسح الفلاتر'),
+                  child: Text(tr('مسح الفلاتر')),
                 ),
               ],
             ),
@@ -169,7 +170,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         const Divider(height: 1),
         Expanded(
           child: list.isEmpty
-              ? Center(child: Text(searching ? 'لا توجد نتائج' : 'لا توجد حركات في هذا الشهر'))
+              ? Center(child: Text(searching ? tr('لا توجد نتائج') : tr('لا توجد حركات في هذا الشهر')))
               : Builder(
                   builder: (context) {
                     final days = groupByDay(list);
@@ -222,7 +223,7 @@ Future<T?> _pick<T>(BuildContext context, String title, List<(T, String, IconDat
               ListTile(title: Text(title, style: Theme.of(c).textTheme.titleMedium)),
               ListTile(
                 leading: const Icon(Icons.select_all),
-                title: const Text('الكل'),
+                title: Text(tr('الكل')),
                 onTap: () => Navigator.pop(c, -1 as T),
               ),
               for (final (v, name, icon, color) in options)

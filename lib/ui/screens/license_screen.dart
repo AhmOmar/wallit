@@ -8,6 +8,7 @@ import '../../billing/direct_billing.dart';
 import '../../services/data_tools.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
+import '../../l10n/l10n.dart';
 
 /// يقفل التطبيق في نسخة البيع المباشر لو مفيش ترخيص فعّال، ويحدّث الترخيص كل ما المستخدم يرجع للتطبيق.
 class LicenseGate extends StatefulWidget {
@@ -73,13 +74,13 @@ class _LicenseScreenState extends State<LicenseScreen> {
     setState(() {
       _checking = false;
       if (!ok) {
-        _msg = 'مفيش اتصال بالإنترنت. اتأكد من النت وجرب تاني.';
+        _msg = tr('مفيش اتصال بالإنترنت. اتأكد من النت وجرب تاني.');
       } else if (!_b.isPremium) {
-        _msg = 'لسه مفيش تفعيل على الجهاز ده. لو دفعت، استنى لحد ما نراجع الإيصال (عادة خلال ساعات).';
+        _msg = tr('لسه مفيش تفعيل على الجهاز ده. لو دفعت، استنى لحد ما نراجع الإيصال (عادة خلال ساعات).');
       }
     });
     if (ok && _b.isPremium && !widget.locked && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الترخيص محدّث')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('الترخيص محدّث'))));
     }
   }
 
@@ -88,11 +89,11 @@ class _LicenseScreenState extends State<LicenseScreen> {
     final s = context.watch<AppState>();
     final b = s.billing as DirectBilling;
     final (icon, title, body) = _texts(b);
-    final df = DateFormat('d MMMM yyyy', 'ar');
+    final df = DateFormat('d MMMM yyyy', lc);
     final renew = b.license?.plan == 'annual' || b.lockReason == LockReason.subscriptionEnded;
 
     return Scaffold(
-      appBar: widget.locked ? null : AppBar(title: const Text('الترخيص والاشتراك')),
+      appBar: widget.locked ? null : AppBar(title: Text(tr('الترخيص والاشتراك'))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(20),
@@ -116,16 +117,16 @@ class _LicenseScreenState extends State<LicenseScreen> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.phone_android),
-                title: const Text('كود جهازك'),
+                title: Text(tr('كود جهازك')),
                 subtitle: Text(b.deviceCode,
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
                 trailing: IconButton(
-                  tooltip: 'نسخ',
+                  tooltip: tr('نسخ'),
                   icon: const Icon(Icons.copy),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: b.deviceCode));
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اتنسخ كود الجهاز')));
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('اتنسخ كود الجهاز'))));
                   },
                 ),
               ),
@@ -135,36 +136,35 @@ class _LicenseScreenState extends State<LicenseScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.verified, color: AppColors.income),
                   title: Text(switch (b.license!.plan) {
-                    'trial' => 'تجربة مجانية',
-                    'annual' => 'اشتراك سنوي',
-                    'lifetime' => 'شراء مرة واحدة',
+                    'trial' => tr('تجربة مجانية'),
+                    'annual' => tr('اشتراك سنوي'),
+                    'lifetime' => tr('شراء مرة واحدة'),
                     _ => b.license!.plan,
                   }),
                   subtitle: Text(b.license!.expiresAt == null
-                      ? 'التحديثات المتاحة لحد ${df.format(b.license!.updatesUntil)}'
-                      : 'ينتهي ${df.format(b.license!.expiresAt!)}'),
+                      ? tr('التحديثات المتاحة لحد {0}', [df.format(b.license!.updatesUntil)])
+                      : tr('ينتهي {0}', [df.format(b.license!.expiresAt!)])),
                 ),
               ),
             if (b.lockReason != LockReason.needsInternet || b.everReachedServer) ...[
               const SizedBox(height: 8),
-              Text(renew ? 'جدد اشتراكك' : 'اختار الباقة', style: Theme.of(context).textTheme.titleMedium),
+              Text(renew ? tr('جدد اشتراكك') : tr('اختار الباقة'), style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               for (final p in b.directPlans)
                 Card(
                   child: ListTile(
-                    title: Text(p.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(p.note),
+                    title: Text(tr(p.title), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(tr(p.note)),
                     trailing: FilledButton(
                       onPressed: () => launchUrl(b.purchaseUri(p.id), mode: LaunchMode.externalApplication),
-                      child: Text('${p.price} ج.م'),
+                      child: Text('E£ ${p.price}'),
                     ),
                   ),
                 ),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'الدفع بـ InstaPay${b.instapay.isEmpty ? '' : ' على ${b.instapay}'}. بعد التحويل ارفع صورة الإيصال في صفحة الشراء، '
-                  'وأول ما نراجعه هيتفعل التطبيق على الجهاز ده تلقائياً.',
+                  tr('الدفع بـ InstaPay{0}. بعد التحويل ارفع صورة الإيصال في صفحة الشراء، وأول ما نراجعه هيتفعل التطبيق على الجهاز ده تلقائياً.', [b.instapay.isEmpty ? '' : tr(' على {0}', [b.instapay])]),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -175,7 +175,7 @@ class _LicenseScreenState extends State<LicenseScreen> {
               icon: _checking
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.refresh),
-              label: Text(b.lockReason == LockReason.needsInternet ? 'ابدأ التجربة المجانية' : 'تحقق من التفعيل'),
+              label: Text(b.lockReason == LockReason.needsInternet ? tr('ابدأ التجربة المجانية') : tr('تحقق من التفعيل')),
             ),
             if (_msg != null)
               Padding(
@@ -187,10 +187,10 @@ class _LicenseScreenState extends State<LicenseScreen> {
               OutlinedButton.icon(
                 onPressed: () => DataTools(s.repo).shareBackup(),
                 icon: const Icon(Icons.cloud_upload_outlined),
-                label: const Text('حفظ نسخة من بياناتك'),
+                label: Text(tr('حفظ نسخة من بياناتك')),
               ),
               const SizedBox(height: 4),
-              const Text('بياناتك محفوظة على موبايلك ومش هتتمسح، وهترجعلك أول ما التطبيق يتفعل.',
+              Text(tr('بياناتك محفوظة على موبايلك ومش هتتمسح، وهترجعلك أول ما التطبيق يتفعل.'),
                   textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
             ],
           ],
@@ -202,34 +202,34 @@ class _LicenseScreenState extends State<LicenseScreen> {
   (IconData, String, String) _texts(DirectBilling b) => switch (b.lockReason) {
         LockReason.needsInternet => (
             Icons.wifi_off,
-            'أهلاً بيك في WaLLIt',
-            'اتصل بالإنترنت مرة واحدة عشان تبدأ تجربتك المجانية 7 أيام. بعد كده التطبيق بيشتغل من غير نت.'
+            tr('أهلاً بيك في WaLLIt'),
+            tr('اتصل بالإنترنت مرة واحدة عشان تبدأ تجربتك المجانية 7 أيام. بعد كده التطبيق بيشتغل من غير نت.')
           ),
         LockReason.trialEnded => (
             Icons.hourglass_bottom,
-            'خلصت التجربة المجانية',
-            'اشترك عشان تكمل استخدام التطبيق. بياناتك كلها محفوظة.'
+            tr('خلصت التجربة المجانية'),
+            tr('اشترك عشان تكمل استخدام التطبيق. بياناتك كلها محفوظة.')
           ),
         LockReason.subscriptionEnded => (
             Icons.event_busy,
-            'انتهى اشتراكك السنوي',
-            'جدد اشتراكك عشان التطبيق يرجع يشتغل. بياناتك كلها محفوظة.'
+            tr('انتهى اشتراكك السنوي'),
+            tr('جدد اشتراكك عشان التطبيق يرجع يشتغل. بياناتك كلها محفوظة.')
           ),
         LockReason.updateNotCovered => (
             Icons.system_update,
-            'النسخة دي أحدث من ترخيصك',
-            'الشراء مرة واحدة بيشمل النسخة اللي اشتريتها بس. اشترك سنوياً عشان التحديثات، أو رجّع النسخة القديمة.'
+            tr('النسخة دي أحدث من ترخيصك'),
+            tr('الشراء مرة واحدة بيشمل النسخة اللي اشتريتها بس. اشترك سنوياً عشان التحديثات، أو رجّع النسخة القديمة.')
           ),
         LockReason.clockChanged => (
             Icons.schedule,
-            'تاريخ الموبايل مش مظبوط',
-            'ظبط التاريخ والوقت تلقائي من الإعدادات واتصل بالإنترنت، وبعدين اضغط تحقق.'
+            tr('تاريخ الموبايل مش مظبوط'),
+            tr('ظبط التاريخ والوقت تلقائي من الإعدادات واتصل بالإنترنت، وبعدين اضغط تحقق.')
           ),
         LockReason.revoked => (
             Icons.block,
-            'الترخيص ده متوقف',
-            'تواصل معانا لو شايف إن ده حصل بالغلط.'
+            tr('الترخيص ده متوقف'),
+            tr('تواصل معانا لو شايف إن ده حصل بالغلط.')
           ),
-        LockReason.none => (Icons.workspace_premium, 'WaLLIt مفعّل', 'شكراً إنك مشترك معانا.'),
+        LockReason.none => (Icons.workspace_premium, tr('WaLLIt مفعّل'), tr('شكراً إنك مشترك معانا.')),
       };
 }

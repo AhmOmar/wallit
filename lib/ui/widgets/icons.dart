@@ -1,13 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/l10n.dart';
 import 'icon_library.dart';
 
 export 'icon_library.dart';
 
+Map<String, String> _translated(Map<String, String> ar) => {for (final e in ar.entries) e.key: tr(e.value)};
+
 /// يحوّل مفتاح الأيقونة المخزن في قاعدة البيانات إلى أيقونة. المفاتيح القديمة كلها موجودة في المكتبة.
 IconData iconFor(String? key) => iconByKey[key] ?? Icons.category_outlined;
 
-const assetTypeNames = {
+Map<String, String> get assetTypeNames => _translated(_assetTypeNamesAr);
+
+const _assetTypeNamesAr = {
   'real_estate': 'عقار',
   'vehicle': 'سيارة',
   'gold': 'ذهب',
@@ -17,7 +22,9 @@ const assetTypeNames = {
   'other': 'أخرى',
 };
 
-const recurrenceNames = {
+Map<String, String> get recurrenceNames => _translated(_recurrenceNamesAr);
+
+const _recurrenceNamesAr = {
   'once': 'مرة واحدة',
   'weekly': 'أسبوعياً',
   'monthly': 'شهرياً',
@@ -26,7 +33,9 @@ const recurrenceNames = {
   'yearly': 'سنوياً',
 };
 
-const accountTypeNames = {
+Map<String, String> get accountTypeNames => _translated(_accountTypeNamesAr);
+
+const _accountTypeNamesAr = {
   'cash': 'نقدي',
   'bank': 'حساب بنكي',
   'wallet': 'محفظة إلكترونية',
@@ -48,7 +57,9 @@ const accountTypeIcons = {
 };
 
 /// شرح قصير يظهر تحت النوع في نموذج الحساب.
-const accountTypeHints = {
+Map<String, String> get accountTypeHints => _translated(_accountTypeHintsAr);
+
+const _accountTypeHintsAr = {
   'card': 'حساب دين: رصيدها مبلغ مستحق عليك ويُخصم من صافي ثروتك. كارت الخصم المباشر سجّله مع حسابه البنكي.',
   'financing': 'مثل valU وسمبل وكونتكت وغيرها من تطبيقات التقسيط. حساب دين زي بطاقة الائتمان: رصيدها مستحق عليك ويُخصم من صافي ثروتك.',
   'investment': 'مثل تطبيقات صناديق الاستثمار والأسهم. رصيدها يُضاف لصافي ثروتك.',

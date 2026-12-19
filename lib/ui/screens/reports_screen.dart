@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
+import '../../l10n/l10n.dart';
 
 /// التقارير: مقارنة الدخل والمصروف لحد 6 شهور مالية حوالين الشهر المختار، والمتوسطات، وأعلى فئات المصروف.
 class ReportsScreen extends StatefulWidget {
@@ -40,7 +41,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final months = _months;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('التقارير')),
+      appBar: AppBar(title: Text(tr('التقارير'))),
       body: months == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -54,13 +55,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('الدخل والمصروف شهريًا',
+                        Text(tr('الدخل والمصروف شهريًا'),
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 8),
-                        const Row(children: [
-                          _Legend('الدخل', AppColors.income),
+                        Row(children: [
+                          _Legend(tr('الدخل'), AppColors.income),
                           SizedBox(width: 16),
-                          _Legend('المصروف', AppColors.expense),
+                          _Legend(tr('المصروف'), AppColors.expense),
                         ]),
                         const SizedBox(height: 16),
                         SizedBox(height: 220, child: _chart(months, theme)),
@@ -75,8 +76,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       for (final m in months.reversed)
                         ListTile(
                           selected: m.period == s.period,
-                          title: Text(DateFormat('MMMM yyyy', 'ar').format(m.period.nameMonth)),
-                          subtitle: Text('دخل ${s.fmt(m.income)} • مصروف ${s.fmt(m.expense)}'),
+                          title: Text(DateFormat('MMMM yyyy', lc).format(m.period.nameMonth)),
+                          subtitle: Text(tr('دخل {0} • مصروف {1}', [s.fmt(m.income), s.fmt(m.expense)])),
                           trailing: Text(
                             s.fmt(m.income - m.expense),
                             style: TextStyle(
@@ -96,7 +97,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                          child: Text('أعلى المصروفات في ${DateFormat('MMMM', 'ar').format(s.period.nameMonth)}',
+                          child: Text(tr('أعلى المصروفات في {0}', [DateFormat('MMMM', lc).format(s.period.nameMonth)]),
                               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                         ),
                         for (final c in s.summary!.expenseByCategory.take(5))
@@ -140,9 +141,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
         );
     return Row(children: [
-      tile('متوسط الدخل', s.fmt(avgIn), AppColors.income, Icons.south_west),
-      tile('متوسط المصروف', s.fmt(avgOut), AppColors.expense, Icons.north_east),
-      tile('نسبة التوفير', '$rate%', Theme.of(context).colorScheme.primary, Icons.savings_outlined),
+      tile(tr('متوسط الدخل'), s.fmt(avgIn), AppColors.income, Icons.south_west),
+      tile(tr('متوسط المصروف'), s.fmt(avgOut), AppColors.expense, Icons.north_east),
+      tile(tr('نسبة التوفير'), '\u2066$rate%\u2069', AppColors.amount(rate, Theme.of(context).colorScheme.primary)!, Icons.savings_outlined),
     ]);
   }
 
@@ -169,7 +170,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               reservedSize: 28,
               getTitlesWidget: (v, meta) => SideTitleWidget(
                 meta: meta,
-                child: Text(DateFormat('MMM', 'ar').format(months[months.length - 1 - v.toInt()].period.nameMonth),
+                child: Text(DateFormat('MMM', lc).format(months[months.length - 1 - v.toInt()].period.nameMonth),
                     style: theme.textTheme.labelSmall),
               ),
             ),

@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
+import '../../l10n/l10n.dart';
 
 Future<String?> askText(BuildContext context, String title, {String initial = ''}) {
   final c = TextEditingController(text: initial);
@@ -14,8 +15,8 @@ Future<String?> askText(BuildContext context, String title, {String initial = ''
       title: Text(title),
       content: TextField(controller: c, autofocus: true),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('حفظ')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('إلغاء'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: Text(tr('حفظ'))),
       ],
     ),
   );
@@ -115,7 +116,7 @@ class _NamedIconFormState extends State<_NamedIconForm> {
                   child: TextField(
                     controller: _name,
                     autofocus: widget.name.isEmpty,
-                    decoration: const InputDecoration(labelText: 'الاسم'),
+                    decoration: InputDecoration(labelText: tr('الاسم')),
                     onSubmitted: (_) => _save(),
                   ),
                 ),
@@ -124,12 +125,12 @@ class _NamedIconFormState extends State<_NamedIconForm> {
             if (widget.canInherit)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('نفس أيقونة ولون الفئة'),
+                title: Text(tr('نفس أيقونة ولون الفئة')),
                 value: _inherit,
                 onChanged: (v) => setState(() => _inherit = v),
               ),
             const SizedBox(height: 16),
-            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: const Text('حفظ')),
+            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: Text(tr('حفظ'))),
           ],
         ),
       );
@@ -144,8 +145,8 @@ class CategoriesScreen extends StatelessWidget {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('الفئات والبنود'),
-          bottom: const TabBar(tabs: [Tab(text: 'المصروفات'), Tab(text: 'الدخل')]),
+          title: Text(tr('الفئات والبنود')),
+          bottom: TabBar(tabs: [Tab(text: tr('المصروفات')), Tab(text: tr('الدخل'))]),
         ),
         body: const TabBarView(children: [_CategoryList('expense'), _CategoryList('income')]),
       ),
@@ -168,10 +169,10 @@ class _CategoryList extends StatelessWidget {
         const SizedBox(height: 8),
         OutlinedButton.icon(
           icon: const Icon(Icons.add),
-          label: const Text('إضافة فئة'),
+          label: Text(tr('إضافة فئة')),
           onPressed: () async {
             final r = await showNamedIconForm(context,
-                title: 'فئة جديدة', icon: 'other', color: paletteColors[type == 'income' ? 0 : 9]);
+                title: tr('فئة جديدة'), icon: 'other', color: paletteColors[type == 'income' ? 0 : 9]);
             if (r != null) await s.run((repo) => repo.addCategory(r.name, type, icon: r.icon, color: r.color));
           },
         ),
@@ -186,7 +187,7 @@ class _CategoryTile extends StatelessWidget {
 
   Future<void> _edit(BuildContext context) async {
     final s = context.read<AppState>();
-    final r = await showNamedIconForm(context, title: 'تعديل الفئة', name: c.name, icon: c.icon, color: c.color);
+    final r = await showNamedIconForm(context, title: tr('تعديل الفئة'), name: c.name, icon: c.icon, color: c.color);
     if (r != null) await s.run((repo) => repo.updateCategory(c.id, name: r.name, icon: r.icon, color: r.color));
   }
 
@@ -194,7 +195,7 @@ class _CategoryTile extends StatelessWidget {
     final s = context.read<AppState>();
     final r = await showNamedIconForm(
       context,
-      title: i == null ? 'بند جديد في ${c.name}' : 'تعديل البند',
+      title: i == null ? tr('بند جديد في {0}', [c.name]) : tr('تعديل البند'),
       name: i?.name ?? '',
       icon: i?.icon ?? c.icon,
       color: i?.color ?? c.color,
@@ -221,7 +222,7 @@ class _CategoryTile extends StatelessWidget {
         shape: const Border(),
         leading: IconBadge(icon: iconFor(c.icon), color: Color(c.color), onTap: () => _edit(context)),
         title: Text(c.name),
-        subtitle: Text('${c.items.length} بند'),
+        subtitle: Text(tr('{0} بند', [c.items.length])),
         children: [
           for (final i in c.items)
             ListTile(
@@ -230,7 +231,7 @@ class _CategoryTile extends StatelessWidget {
               title: Text(i.name),
               onTap: () => _editItem(context, i),
               trailing: IconButton(
-                tooltip: 'إخفاء',
+                tooltip: tr('إخفاء'),
                 icon: const Icon(Icons.remove_circle_outline),
                 onPressed: () => s.run((r) => r.archiveItem(i.id)),
               ),
@@ -240,17 +241,17 @@ class _CategoryTile extends StatelessWidget {
             children: [
               TextButton.icon(
                 icon: const Icon(Icons.add),
-                label: const Text('بند'),
+                label: Text(tr('بند')),
                 onPressed: () => _editItem(context, null),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.edit_outlined),
-                label: const Text('تعديل'),
+                label: Text(tr('تعديل')),
                 onPressed: () => _edit(context),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.archive_outlined),
-                label: const Text('إخفاء'),
+                label: Text(tr('إخفاء')),
                 onPressed: () => s.run((r) => r.archiveCategory(c.id)),
               ),
             ],

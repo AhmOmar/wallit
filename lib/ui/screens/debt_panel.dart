@@ -8,6 +8,8 @@ import '../../state/app_state.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import 'add_transaction_screen.dart';
+import '../theme.dart';
+import '../../l10n/l10n.dart';
 
 /// جزء حساب الدين في تفاصيل الحساب: الحد الائتماني، أزرار السداد والشراء بالتقسيط، وخطط الأقساط.
 class DebtPanel extends StatefulWidget {
@@ -46,7 +48,7 @@ class _DebtPanelState extends State<DebtPanel> {
     final a = widget.account;
     final credit = s.creditOf(a);
     final theme = Theme.of(context);
-    final f = DateFormat('d MMM yyyy', 'ar');
+    final f = DateFormat('d MMM yyyy', lc);
     final plans = _plans ?? const <InstallmentPlan>[];
     final next = plans.where((p) => !p.isDone).firstOrNull;
     final barColor = credit.isOver
@@ -68,7 +70,7 @@ class _DebtPanelState extends State<DebtPanel> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text('الحد الائتماني ${s.fmt(credit.limit!)}', style: theme.textTheme.titleSmall)),
+                      Expanded(child: Text(tr('الحد الائتماني {0}', [s.fmt(credit.limit!)]), style: theme.textTheme.titleSmall)),
                       Text('${(credit.ratio * 100).round()}%', style: TextStyle(color: barColor, fontWeight: FontWeight.bold)),
                     ],
                   ),
@@ -80,8 +82,8 @@ class _DebtPanelState extends State<DebtPanel> {
                   const SizedBox(height: 8),
                   Text(
                     credit.isOver
-                        ? 'متجاوز الحد بـ ${s.fmt(-credit.available!)}'
-                        : 'المتاح للاستخدام: ${s.fmt(credit.available!)}',
+                        ? tr('متجاوز الحد بـ {0}', [s.fmt(-credit.available!)])
+                        : tr('المتاح للاستخدام: {0}', [s.fmt(credit.available!)]),
                     style: TextStyle(color: credit.isOver ? theme.colorScheme.error : null),
                   ),
                 ],
@@ -93,7 +95,7 @@ class _DebtPanelState extends State<DebtPanel> {
             margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: ListTile(
               leading: const Icon(Icons.event_repeat_outlined),
-              title: Text('القسط الجاي: ${s.fmt(next.nextAmount ?? 0)}'),
+              title: Text(tr('القسط الجاي: {0}', [s.fmt(next.nextAmount ?? 0)])),
               subtitle: Text('${next.bill.name} • ${f.format(next.nextDue!)}'),
             ),
           ),
@@ -113,7 +115,7 @@ class _DebtPanelState extends State<DebtPanel> {
                     );
                   },
                   icon: const Icon(Icons.payments_outlined),
-                  label: const Text('سداد'),
+                  label: Text(tr('سداد')),
                 ),
               ),
               const SizedBox(width: 8),
@@ -121,7 +123,7 @@ class _DebtPanelState extends State<DebtPanel> {
                 child: FilledButton.tonalIcon(
                   onPressed: () => showInstallmentForm(context, a),
                   icon: const Icon(Icons.calendar_month_outlined),
-                  label: const Text('شراء بالتقسيط'),
+                  label: Text(tr('شراء بالتقسيط')),
                 ),
               ),
             ],
@@ -130,7 +132,7 @@ class _DebtPanelState extends State<DebtPanel> {
         if (plans.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text('خطط الأقساط', style: theme.textTheme.titleMedium),
+            child: Text(tr('خطط الأقساط'), style: theme.textTheme.titleMedium),
           ),
           for (final p in plans)
             Card(
@@ -141,8 +143,8 @@ class _DebtPanelState extends State<DebtPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(p.isDone
-                        ? 'اتسددت بالكامل (${p.count} قسط)'
-                        : 'مدفوع ${p.paidCount} من ${p.count} • الجاي ${f.format(p.nextDue!)}'),
+                        ? tr('اتسددت بالكامل ({0} قسط)', [p.count])
+                        : tr('مدفوع {0} من {1} • الجاي {2}', [p.paidCount, p.count, f.format(p.nextDue!)])),
                     const SizedBox(height: 6),
                     LinearProgressIndicator(value: p.count == 0 ? 0 : p.paidCount / p.count, minHeight: 4),
                   ],
@@ -152,7 +154,7 @@ class _DebtPanelState extends State<DebtPanel> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(s.fmt(p.remaining), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text('متبقي', style: theme.textTheme.labelSmall),
+                    Text(tr('متبقي'), style: theme.textTheme.labelSmall),
                   ],
                 ),
                 onLongPress: () => _cancelPlan(p),
@@ -169,12 +171,11 @@ class _DebtPanelState extends State<DebtPanel> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('إلغاء خطة "${p.bill.name}"؟'),
-        content: const Text('الأقساط الجاية هتختفي من الفواتير، والأقساط المدفوعة تفضل في السجل. '
-            'لو سددت الباقي مرة واحدة سجّله "سداد" الأول.'),
+        title: Text(tr('إلغاء خطة "{0}"؟', [p.bill.name])),
+        content: Text(tr('الأقساط الجاية هتختفي من الفواتير، والأقساط المدفوعة تفضل في السجل. لو سددت الباقي مرة واحدة سجّله "سداد" الأول.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('رجوع')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('إلغاء الخطة')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('رجوع'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('إلغاء الخطة'))),
         ],
       ),
     );
@@ -231,11 +232,11 @@ class _InstallmentFormState extends State<_InstallmentForm> {
     final total = Money.parse(_amount.text);
     final name = _name.text.trim();
     if (name.isEmpty || total == null || total == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اكتب اسم المشتريات والمبلغ')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('اكتب اسم المشتريات والمبلغ'))));
       return;
     }
     if (_recordPurchase && _category == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر الفئة')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('اختر الفئة'))));
       return;
     }
     await s.run((r) => r.addInstallmentPlan(
@@ -255,7 +256,7 @@ class _InstallmentFormState extends State<_InstallmentForm> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final df = DateFormat('d MMMM yyyy', 'ar');
+    final df = DateFormat('d MMMM yyyy', lc);
     final total = Money.parse(_amount.text) ?? 0;
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom + 16),
@@ -264,12 +265,12 @@ class _InstallmentFormState extends State<_InstallmentForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('شراء بالتقسيط على ${widget.account.name}', style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('شراء بالتقسيط على {0}', [widget.account.name]), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             TextField(
               controller: _name,
               autofocus: true,
-              decoration: const InputDecoration(labelText: 'المشتريات (مثال: موبايل)', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('المشتريات (مثال: موبايل)'), border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -277,8 +278,8 @@ class _InstallmentFormState extends State<_InstallmentForm> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: 'إجمالي المبلغ بالتقسيط',
-                helperText: 'شامل الفوايد والمصاريف الإدارية',
+                labelText: tr('إجمالي المبلغ بالتقسيط'),
+                helperText: tr('شامل الفوايد والمصاريف الإدارية'),
                 suffixText: Currencies.byCode(s.settings.currencyCode).symbol,
                 border: const OutlineInputBorder(),
               ),
@@ -287,13 +288,13 @@ class _InstallmentFormState extends State<_InstallmentForm> {
             DropdownButtonFormField<int>(
               initialValue: _months,
               decoration: InputDecoration(
-                labelText: 'عدد الشهور',
-                helperText: total > 0 ? 'القسط الشهري حوالي ${s.fmt(total ~/ _months)}' : null,
+                labelText: tr('عدد الشهور'),
+                helperText: total > 0 ? tr('القسط الشهري حوالي {0}', [s.fmt(total ~/ _months)]) : null,
                 border: const OutlineInputBorder(),
               ),
               items: [
                 for (final m in const [1, 2, 3, 4, 5, 6, 9, 10, 12, 15, 18, 24, 30, 36, 48, 60])
-                  DropdownMenuItem(value: m, child: Text('$m شهر')),
+                  DropdownMenuItem(value: m, child: Text(tr('{0} شهر', [m]))),
               ],
               onChanged: (v) => setState(() => _months = v!),
             ),
@@ -302,15 +303,15 @@ class _InstallmentFormState extends State<_InstallmentForm> {
               contentPadding: EdgeInsets.zero,
               value: _recordPurchase,
               onChanged: (v) => setState(() => _recordPurchase = v),
-              title: const Text('سجّل المشتريات كمصروف'),
+              title: Text(tr('سجّل المشتريات كمصروف')),
               subtitle: Text(_recordPurchase
-                  ? 'المبلغ كله يتسجل مصروف النهارده ويزود الدين، والأقساط سداد للحساب.'
-                  : 'لخطة قديمة: دينها محسوب أصلاً في رصيد الحساب، فبنتابع الأقساط بس.'),
+                  ? tr('المبلغ كله يتسجل مصروف النهارده ويزود الدين، والأقساط سداد للحساب.')
+                  : tr('لخطة قديمة: دينها محسوب أصلاً في رصيد الحساب، فبنتابع الأقساط بس.')),
             ),
             if (_recordPurchase) ...[
               DropdownButtonFormField<Category>(
                 initialValue: _category,
-                decoration: const InputDecoration(labelText: 'الفئة', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: tr('الفئة'), border: OutlineInputBorder()),
                 items: [
                   for (final c in s.categoriesOf('expense'))
                     DropdownMenuItem(
@@ -326,7 +327,7 @@ class _InstallmentFormState extends State<_InstallmentForm> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('تاريخ الشراء'),
+                title: Text(tr('تاريخ الشراء')),
                 subtitle: Text(df.format(_purchase)),
                 trailing: const Icon(Icons.edit_calendar_outlined),
                 onTap: () async {
@@ -338,7 +339,7 @@ class _InstallmentFormState extends State<_InstallmentForm> {
             ],
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('ميعاد أول قسط'),
+              title: Text(tr('ميعاد أول قسط')),
               subtitle: Text(df.format(_firstDue)),
               trailing: const Icon(Icons.edit_calendar_outlined),
               onTap: () async {
@@ -349,16 +350,16 @@ class _InstallmentFormState extends State<_InstallmentForm> {
             ),
             DropdownButtonFormField<int?>(
               initialValue: _payFrom,
-              decoration: const InputDecoration(labelText: 'بتسدد الأقساط عادةً من', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('بتسدد الأقساط عادةً من'), border: OutlineInputBorder()),
               items: [
-                const DropdownMenuItem<int?>(value: null, child: Text('مصدر خارجي (من برّه التطبيق)')),
+                DropdownMenuItem<int?>(value: null, child: Text(tr('مصدر خارجي (من برّه التطبيق)'))),
                 for (final a in s.accounts.where((a) => !a.isLiability))
                   DropdownMenuItem<int?>(value: a.id, child: Text(a.name)),
               ],
               onChanged: (v) => setState(() => _payFrom = v),
             ),
             const SizedBox(height: 20),
-            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: const Text('حفظ الخطة')),
+            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: Text(tr('حفظ الخطة'))),
           ],
         ),
       ),
@@ -384,19 +385,19 @@ Future<PaySource?> pickPaySource(BuildContext context, {int? suggested}) {
       child: ListView(
         shrinkWrap: true,
         children: [
-          const ListTile(title: Text('دفعت القسط منين؟')),
+          ListTile(title: Text(tr('دفعت القسط منين؟'))),
           for (final a in accounts)
             ListTile(
               leading: IconBadge(icon: iconFor(a.icon), color: Color(a.color)),
               title: Text(a.name),
-              subtitle: Text(s.fmt(s.balanceOf(a.id))),
+              subtitle: Text(s.fmt(s.balanceOf(a.id)), style: TextStyle(color: AppColors.amount(s.balanceOf(a.id)))),
               trailing: a.id == suggested ? const Icon(Icons.check) : null,
               onTap: () => Navigator.pop(c, PaySource(a.id)),
             ),
           ListTile(
             leading: const Icon(Icons.output_outlined),
-            title: const Text('مصدر خارجي'),
-            subtitle: const Text('فلوس من برّه التطبيق، متتحسبش مصروف'),
+            title: Text(tr('مصدر خارجي')),
+            subtitle: Text(tr('فلوس من برّه التطبيق، متتحسبش مصروف')),
             trailing: suggested == null ? const Icon(Icons.check) : null,
             onTap: () => Navigator.pop(c, const PaySource(null)),
           ),

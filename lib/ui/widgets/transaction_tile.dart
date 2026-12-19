@@ -7,6 +7,7 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import 'icon_picker.dart';
 import 'icons.dart';
+import '../../l10n/l10n.dart';
 
 /// سطر حركة. عند تمرير [accountId] تُعرض الإشارة واللون من منظور هذا الحساب
 /// (مثلاً التحويل الوارد إليه يظهر +)، ويمكن عرض [runningBalance] تحته.
@@ -45,11 +46,11 @@ class TransactionTile extends StatelessWidget {
       _ => iconFor(t.itemIcon ?? t.categoryIcon),
     };
     final title = switch (t.type) {
-      TxType.saving => 'إيداع ادخار',
-      TxType.transfer when t.accountId == null => 'سداد من مصدر خارجي',
+      TxType.saving => tr('إيداع ادخار'),
+      TxType.transfer when t.accountId == null => tr('سداد من مصدر خارجي'),
       TxType.transfer => accountId == null
-          ? 'تحويل'
-          : (accountId == t.toAccountId ? 'تحويل وارد' : 'تحويل صادر'),
+          ? tr('تحويل')
+          : (accountId == t.toAccountId ? tr('تحويل وارد') : tr('تحويل صادر')),
       _ => t.itemName ?? t.categoryName ?? '—',
     };
     final muted = scheme.onSurfaceVariant;
@@ -62,7 +63,7 @@ class TransactionTile extends StatelessWidget {
       if (isTransfer)
         _Chip(
           icon: Icons.swap_horiz,
-          label: '${t.accountId == null ? 'مصدر خارجي' : (t.accountName ?? '؟')} ← ${t.toAccountName ?? '؟'}',
+          label: '${t.accountId == null ? tr('مصدر خارجي') : (t.accountName ?? tr('؟'))} ← ${t.toAccountName ?? tr('؟')}',
           color: muted,
         ),
     ];
@@ -92,16 +93,16 @@ class TransactionTile extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            '$prefix${s.fmt(t.amount)}',
+                            s.fmt(t.amount, sign: prefix.trim()),
                             style: TextStyle(fontWeight: FontWeight.bold, color: amountColor),
                           ),
                           if (showDate)
                             Text(
-                              DateFormat('d MMMM', 'ar').format(t.date),
+                              DateFormat('d MMMM', lc).format(t.date),
                               style: textTheme.bodySmall?.copyWith(color: muted),
                             ),
                           if (runningBalance != null)
-                            Text(s.fmt(runningBalance!), style: textTheme.bodySmall?.copyWith(color: muted)),
+                            Text(s.fmt(runningBalance!), style: textTheme.bodySmall?.copyWith(color: AppColors.amount(runningBalance!, muted))),
                         ],
                       ),
                     ],

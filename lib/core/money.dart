@@ -21,20 +21,22 @@ class Money {
     return toMinor(v);
   }
 
-  static String format(int minor, String currencyCode, {String locale = 'ar'}) {
+  /// المبلغ بالعلامة الإنجليزية الرسمية للعملة: "-E£ 1,234.50".
+  /// بيتلف بعلامات اتجاه (LTR isolate) عشان علامة الناقص تفضل لازقة في المبلغ جوه النص العربي.
+  /// [sign] يغيّر العلامة اللي قبل المبلغ (مثلاً '+' أو '- ')، وساعتها المبلغ نفسه بيتكتب من غير سالب.
+  static String format(int minor, String currencyCode, {String? sign}) {
     final currency = Currencies.byCode(currencyCode);
-    final f = NumberFormat.currency(
-      locale: locale,
-      symbol: currency.symbol,
-      decimalDigits: currency.decimals,
-    );
-    return f.format(fromMinor(minor));
+    final number = NumberFormat.decimalPatternDigits(locale: 'en', decimalDigits: currency.decimals)
+        .format(fromMinor(minor.abs()));
+    final s = sign ?? (minor < 0 ? '-' : '');
+    return '\u2066$s${currency.symbol}\u00A0$number\u2069';
   }
 }
 
 class Currency {
   final String code;
   final String nameAr;
+  /// العلامة الرسمية بالإنجليزي (E£، \$، SAR...).
   final String symbol;
   final int decimals;
   const Currency(this.code, this.nameAr, this.symbol, this.decimals);
@@ -42,15 +44,15 @@ class Currency {
 
 class Currencies {
   static const all = <Currency>[
-    Currency('EGP', 'جنيه مصري', 'ج.م', 2),
-    Currency('SAR', 'ريال سعودي', 'ر.س', 2),
-    Currency('AED', 'درهم إماراتي', 'د.إ', 2),
-    Currency('KWD', 'دينار كويتي', 'د.ك', 3),
-    Currency('QAR', 'ريال قطري', 'ر.ق', 2),
-    Currency('BHD', 'دينار بحريني', 'د.ب', 3),
-    Currency('OMR', 'ريال عماني', 'ر.ع', 3),
-    Currency('JOD', 'دينار أردني', 'د.أ', 3),
-    Currency('MAD', 'درهم مغربي', 'د.م', 2),
+    Currency('EGP', 'جنيه مصري', 'E£', 2),
+    Currency('SAR', 'ريال سعودي', 'SAR', 2),
+    Currency('AED', 'درهم إماراتي', 'AED', 2),
+    Currency('KWD', 'دينار كويتي', 'KWD', 3),
+    Currency('QAR', 'ريال قطري', 'QAR', 2),
+    Currency('BHD', 'دينار بحريني', 'BHD', 3),
+    Currency('OMR', 'ريال عماني', 'OMR', 3),
+    Currency('JOD', 'دينار أردني', 'JOD', 3),
+    Currency('MAD', 'درهم مغربي', 'MAD', 2),
     Currency('USD', 'دولار أمريكي', '\$', 2),
     Currency('EUR', 'يورو', '€', 2),
   ];

@@ -8,6 +8,7 @@ import '../../services/recurring_detector.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'debt_panel.dart';
+import '../../l10n/l10n.dart';
 
 /// الفواتير والالتزامات: المتأخرة أولاً ثم القادمة خلال 30 يوماً.
 class BillsScreen extends StatelessWidget {
@@ -17,9 +18,9 @@ class BillsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final today = DateTime.now();
-    final f = DateFormat('d MMM yyyy', 'ar');
+    final f = DateFormat('d MMM yyyy', lc);
     return Scaffold(
-      appBar: AppBar(title: const Text('الفواتير والالتزامات')),
+      appBar: AppBar(title: Text(tr('الفواتير والالتزامات'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showModalBottomSheet(
           context: context,
@@ -27,18 +28,18 @@ class BillsScreen extends StatelessWidget {
           builder: (_) => const _AddBillSheet(),
         ),
         icon: const Icon(Icons.add_alert_outlined),
-        label: const Text('فاتورة جديدة'),
+        label: Text(tr('فاتورة جديدة')),
       ),
       body: s.openReminders.isEmpty && s.recurring.isEmpty
-          ? const Center(child: Text('لا توجد فواتير مستحقة خلال 30 يوماً'))
+          ? Center(child: Text(tr('لا توجد فواتير مستحقة خلال 30 يوماً')))
           : ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
                 for (final r in s.recurring) _RecurringCard(r),
                 if (s.recurring.isNotEmpty && s.openReminders.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(24),
-                    child: Center(child: Text('لا توجد فواتير مستحقة خلال 30 يوماً')),
+                    child: Center(child: Text(tr('لا توجد فواتير مستحقة خلال 30 يوماً'))),
                   ),
                 for (final r in s.openReminders)
                   Builder(builder: (context) {
@@ -54,13 +55,13 @@ class BillsScreen extends StatelessWidget {
                                 ? Icons.event_repeat_outlined
                                 : Icons.event_note_outlined),
                         title: Text(r.isInstallment
-                            ? 'قسط ${r.billName} • ${s.accountById(r.debtAccountId)?.name ?? ''}'
+                            ? tr('قسط {0} • {1}', [r.billName, s.accountById(r.debtAccountId)?.name ?? ''])
                             : r.billName),
                         subtitle: Text(late
-                            ? 'متأخرة $days يوم • كانت مستحقة ${f.format(r.dueDate)}'
+                            ? tr('متأخرة {0} يوم • كانت مستحقة {1}', [days, f.format(r.dueDate)])
                             : days == 0
-                                ? 'مستحقة اليوم'
-                                : 'تستحق ${f.format(r.dueDate)} (بعد ${-days} يوم)'),
+                                ? tr('مستحقة اليوم')
+                                : tr('تستحق {0} (بعد {1} يوم)', [f.format(r.dueDate), -days])),
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -78,9 +79,9 @@ class BillsScreen extends StatelessWidget {
                                 await s.run((repo) =>
                                     repo.markReminderPaid(r.id, accountId: src.accountId, external: src.isExternal));
                               },
-                              child: const Padding(
+                              child: Padding(
                                 padding: EdgeInsets.only(top: 4),
-                                child: Text('تم الدفع ✓', style: TextStyle(color: Colors.teal)),
+                                child: Text(tr('تم الدفع ✓'), style: TextStyle(color: Colors.teal)),
                               ),
                             ),
                           ],
@@ -117,24 +118,23 @@ class _RecurringCard extends StatelessWidget {
               Expanded(child: Text(r.name, style: Theme.of(context).textTheme.titleMedium)),
             ]),
             const SizedBox(height: 4),
-            Text('بتدفعها كل شهر حوالي يوم ${r.dayOfMonth} بمبلغ ${s.fmt(r.amount)} '
-                '(${r.occurrences} مرات). تحب نعملها فاتورة ونفكرك بيها؟'),
+            Text(tr('بتدفعها كل شهر حوالي يوم {0} بمبلغ {1} ({2} مرات). تحب نعملها فاتورة ونفكرك بيها؟', [r.dayOfMonth, s.fmt(r.amount), r.occurrences])),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
                   onPressed: () => s.run((repo) => repo.dismissSuggestion(r.key)),
-                  child: const Text('لأ شكراً'),
+                  child: Text(tr('لأ شكراً')),
                 ),
                 FilledButton.tonal(
                   onPressed: () async {
                     await s.run((repo) => repo.billFromSuggestion(r));
                     if (context.mounted) {
                       ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text('اتعملت فاتورة "${r.name}" شهرية')));
+                          .showSnackBar(SnackBar(content: Text(tr('اتعملت فاتورة "{0}" شهرية', [r.name]))));
                     }
                   },
-                  child: const Text('حوّلها فاتورة'),
+                  child: Text(tr('حوّلها فاتورة')),
                 ),
               ],
             ),
@@ -177,17 +177,17 @@ class _AddBillSheetState extends State<_AddBillSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('فاتورة / التزام جديد', style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('فاتورة / التزام جديد'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 12),
-            TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم (مثال: فاتورة الكهرباء)')),
+            TextField(controller: _name, decoration: InputDecoration(labelText: tr('الاسم (مثال: فاتورة الكهرباء)'))),
             TextField(
               controller: _amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'المبلغ'),
+              decoration: InputDecoration(labelText: tr('المبلغ')),
             ),
             DropdownButtonFormField<Category>(
               initialValue: _category,
-              decoration: const InputDecoration(labelText: 'الفئة'),
+              decoration: InputDecoration(labelText: tr('الفئة')),
               items: [
                 for (final c in s.categoriesOf('expense'))
                   DropdownMenuItem(value: c, child: Row(children: [Icon(iconFor(c.icon), size: 18), const SizedBox(width: 8), Text(c.name)])),
@@ -196,20 +196,20 @@ class _AddBillSheetState extends State<_AddBillSheet> {
             ),
             DropdownButtonFormField<String>(
               initialValue: _recurrence,
-              decoration: const InputDecoration(labelText: 'التكرار'),
+              decoration: InputDecoration(labelText: tr('التكرار')),
               items: [for (final e in recurrenceNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() => _recurrence = v!),
             ),
             DropdownButtonFormField<int>(
               initialValue: _remindBefore,
-              decoration: const InputDecoration(labelText: 'التذكير قبل الاستحقاق'),
-              items: [for (final d in [0, 1, 2, 3, 5, 7, 10]) DropdownMenuItem(value: d, child: Text(d == 0 ? 'يوم الاستحقاق' : 'قبل $d يوم'))],
+              decoration: InputDecoration(labelText: tr('التذكير قبل الاستحقاق')),
+              items: [for (final d in [0, 1, 2, 3, 5, 7, 10]) DropdownMenuItem(value: d, child: Text(d == 0 ? tr('يوم الاستحقاق') : tr('قبل {0} يوم', [d])))],
               onChanged: (v) => setState(() => _remindBefore = v!),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('تاريخ الاستحقاق الأول'),
-              subtitle: Text(DateFormat('d MMMM yyyy', 'ar').format(_due)),
+              title: Text(tr('تاريخ الاستحقاق الأول')),
+              subtitle: Text(DateFormat('d MMMM yyyy', lc).format(_due)),
               trailing: const Icon(Icons.edit_calendar_outlined),
               onTap: () async {
                 final d = await showDatePicker(
@@ -233,7 +233,7 @@ class _AddBillSheetState extends State<_AddBillSheet> {
                     ));
                 if (context.mounted) Navigator.pop(context);
               },
-              child: const Text('حفظ'),
+              child: Text(tr('حفظ')),
             ),
           ],
         ),

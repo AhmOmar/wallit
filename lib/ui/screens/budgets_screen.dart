@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../widgets/period_header.dart';
+import '../../l10n/l10n.dart';
 
 Color budgetColor(BudgetStatus b) =>
     b.isOver ? AppColors.expense : (b.isNear ? const Color(0xFFF59E0B) : AppColors.income);
@@ -22,20 +23,20 @@ class BudgetsScreen extends StatelessWidget {
     final totalLimit = s.budgets.fold(0, (a, b) => a + b.limit);
     final totalSpent = s.budgets.fold(0, (a, b) => a + b.spent);
     return Scaffold(
-      appBar: AppBar(title: const Text('الميزانيات')),
+      appBar: AppBar(title: Text(tr('الميزانيات'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showBudgetForm(context),
         icon: const Icon(Icons.add),
-        label: const Text('ميزانية جديدة'),
+        label: Text(tr('ميزانية جديدة')),
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 96),
         children: [
           const PeriodHeader(),
           if (s.budgets.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(32),
-              child: Text('حدد ميزانية شهرية لأي فئة مصروف، وهننبهك لما تقرب من الحد.', textAlign: TextAlign.center),
+              child: Text(tr('حدد ميزانية شهرية لأي فئة مصروف، وهننبهك لما تقرب من الحد.'), textAlign: TextAlign.center),
             )
           else ...[
             Card(
@@ -43,7 +44,7 @@ class BudgetsScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: _BudgetBar(
-                  title: 'إجمالي الميزانيات',
+                  title: tr('إجمالي الميزانيات'),
                   spent: totalSpent,
                   limit: totalLimit,
                   color: totalSpent > totalLimit ? AppColors.expense : Theme.of(context).colorScheme.primary,
@@ -116,8 +117,8 @@ class _BudgetBar extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           left >= 0
-              ? 'صرفت ${s.fmt(spent)} من ${s.fmt(limit)} • متبقي ${s.fmt(left)}'
-              : 'تجاوزت الميزانية بـ ${s.fmt(-left)}',
+              ? tr('صرفت {0} من {1} • متبقي {2}', [s.fmt(spent), s.fmt(limit), s.fmt(left)])
+              : tr('تجاوزت الميزانية بـ {0}', [s.fmt(-left)]),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: left < 0 ? AppColors.expense : null),
         ),
       ],
@@ -142,10 +143,10 @@ class BudgetsSummaryCard extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              const Row(
+              Row(
                 children: [
                   Expanded(
-                    child: Text('الميزانيات', style: TextStyle(fontWeight: FontWeight.w700)),
+                    child: Text(tr('الميزانيات'), style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   Icon(Icons.chevron_left),
                 ],
@@ -251,7 +252,7 @@ class _BudgetFormState extends State<_BudgetForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            widget.existing == null ? 'ميزانية جديدة' : 'تعديل الميزانية',
+            widget.existing == null ? tr('ميزانية جديدة') : tr('تعديل الميزانية'),
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
@@ -281,17 +282,17 @@ class _BudgetFormState extends State<_BudgetForm> {
             autofocus: widget.existing != null,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
-              labelText: 'الحد الشهري',
+              labelText: tr('الحد الشهري'),
               suffixText: Currencies.byCode(s.settings.currencyCode).symbol,
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: const Text('حفظ')),
+          FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: Text(tr('حفظ'))),
           if (widget.existing != null)
             TextButton.icon(
               onPressed: _remove,
               icon: const Icon(Icons.delete_outline),
-              label: const Text('حذف الميزانية'),
+              label: Text(tr('حذف الميزانية')),
             ),
         ],
       ),
@@ -303,7 +304,7 @@ class _BudgetFormState extends State<_BudgetForm> {
 String? budgetAlertFor(AppState s, int? categoryId) {
   final b = s.budgets.where((b) => b.categoryId == categoryId).firstOrNull;
   if (b == null) return null;
-  if (b.isOver) return 'تنبيه: تجاوزت ميزانية ${b.name} بـ ${s.fmt(-b.remaining)}';
-  if (b.isNear) return 'تنبيه: استهلكت ${(b.ratio * 100).round()}% من ميزانية ${b.name}';
+  if (b.isOver) return tr('تنبيه: تجاوزت ميزانية {0} بـ {1}', [b.name, s.fmt(-b.remaining)]);
+  if (b.isNear) return tr('تنبيه: استهلكت {0}% من ميزانية {1}', [(b.ratio * 100).round(), b.name]);
   return null;
 }

@@ -7,6 +7,7 @@ import '../billing/billing.dart';
 import '../data/models.dart';
 import '../services/bank_sms_parser.dart';
 import '../services/recurring_detector.dart';
+import '../l10n/l10n.dart';
 
 /// حالة التطبيق المشتركة بين الشاشات.
 /// يُرمى عند محاولة إضافة أو تعديل بيانات بدون اشتراك فعّال.
@@ -72,6 +73,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> refresh() async {
     settings = await repo.getSettings();
+    appLang = language;
     categories = await repo.getCategories();
     accounts = await repo.getAccounts();
     balances = await repo.accountBalances();
@@ -86,7 +88,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  String fmt(int minor) => Money.format(minor, settings.currencyCode);
+  String fmt(int minor, {String? sign}) => Money.format(minor, settings.currencyCode, sign: sign);
 
   int balanceOf(int accountId) => balances[accountId] ?? 0;
   int get totalBalance => balances.values.fold(0, (a, b) => a + b);
@@ -110,9 +112,9 @@ class AppState extends ChangeNotifier {
   List<AppAlert> get alerts => [
         for (final b in budgets)
           if (b.isOver)
-            AppAlert('تجاوزت ميزانية ${b.name} بـ ${fmt(-b.remaining)}', severe: true, categoryId: b.categoryId)
+            AppAlert(tr('تجاوزت ميزانية {0} بـ {1}', [b.name, fmt(-b.remaining)]), severe: true, categoryId: b.categoryId)
           else if (b.isNear)
-            AppAlert('استهلكت ${(b.ratio * 100).round()}% من ميزانية ${b.name}، فاضل ${fmt(b.remaining)}',
+            AppAlert(tr('استهلكت {0}% من ميزانية {1}، فاضل {2}', [(b.ratio * 100).round(), b.name, fmt(b.remaining)]),
                 categoryId: b.categoryId),
         for (final a in creditWarnings) creditAlert(a)!,
       ];
@@ -121,9 +123,9 @@ class AppState extends ChangeNotifier {
   AppAlert? creditAlert(Account a) {
     final c = creditOf(a);
     if (!a.isLiability) return null;
-    if (c.isOver) return AppAlert('${a.name} عدّى الحد الائتماني بـ ${fmt(-c.available!)}', severe: true, accountId: a.id);
+    if (c.isOver) return AppAlert(tr('{0} عدّى الحد الائتماني بـ {1}', [a.name, fmt(-c.available!)]), severe: true, accountId: a.id);
     if (c.isNear) {
-      return AppAlert('${a.name} استخدمت ${(c.ratio * 100).round()}% من الحد، المتاح ${fmt(c.available!)}',
+      return AppAlert(tr('{0} استخدمت {1}% من الحد، المتاح {2}', [a.name, (c.ratio * 100).round(), fmt(c.available!)]),
           accountId: a.id);
     }
     return null;
@@ -185,6 +187,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> setThemeMode(String mode) async {
     await repo.updateSettings(themeMode: mode);
+    await refresh();
+  }
+
+  /// لغة الواجهة: 'ar' أو 'en'.
+  String get language => settings.language == 'en' ? 'en' : 'ar';
+
+  Future<void> setLanguage(String lang) async {
+    await repo.updateSettings(language: lang);
     await refresh();
   }
 

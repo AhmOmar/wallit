@@ -198,7 +198,7 @@ class DirectBilling extends Billing {
   @override
   Future<List<Plan>> plans() async => [
         for (final p in directPlans)
-          Plan(id: p.id, title: p.title, priceString: '${p.price} ج.م', annual: p.id != 'lifetime'),
+          Plan(id: p.id, title: p.title, priceString: 'E£ ${p.price}', annual: p.id != 'lifetime'),
       ];
 
   @override

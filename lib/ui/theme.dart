@@ -9,6 +9,14 @@ class AppColors {
   static const expense = Color(0xFFF43F5E);
   static const saving = Color(0xFF0EA5E9);
 
+  /// لون الأرقام السالبة، وعلى الخلفيات الغامقة (الكارت البنفسجي وكروت الحسابات) أحمر فاتح يبان عليها.
+  static const negative = Color(0xFFE11D48);
+  static const negativeOnDark = Color(0xFFFFA3B1);
+
+  /// اللون اللي يتكتب بيه مبلغ: أحمر لو سالب، وإلا [color].
+  static Color? amount(int value, [Color? color, bool onDark = false]) =>
+      value < 0 ? (onDark ? negativeOnDark : negative) : color;
+
   static const heroGradient = LinearGradient(
     begin: AlignmentDirectional.topStart,
     end: AlignmentDirectional.bottomEnd,

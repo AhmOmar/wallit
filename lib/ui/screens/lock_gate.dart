@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../state/app_state.dart';
 import '../theme.dart';
+import '../../l10n/l10n.dart';
 
 /// يطلب البصمة أو الوجه (أو رمز الهاتف) عند فتح التطبيق، وبعد الرجوع له لو غاب أكثر من دقيقة.
 class LockGate extends StatefulWidget {
@@ -52,7 +53,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     _busy = true;
     try {
       final ok = await _auth.authenticate(
-        localizedReason: 'افتح WaLLIt',
+        localizedReason: tr('افتح WaLLIt'),
         persistAcrossBackgrounding: true,
       );
       if (ok && mounted) setState(() => _locked = false);
@@ -75,13 +76,13 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
             children: [
               const Icon(Icons.lock_rounded, size: 64, color: Colors.white),
               const SizedBox(height: 16),
-              const Text('WaLLIt مقفول',
+              Text(tr('WaLLIt مقفول'),
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
               const SizedBox(height: 24),
               FilledButton.tonalIcon(
                 onPressed: _unlock,
                 icon: const Icon(Icons.fingerprint),
-                label: const Text('افتح بالبصمة'),
+                label: Text(tr('افتح بالبصمة')),
               ),
             ],
           ),
@@ -96,7 +97,7 @@ Future<bool> confirmCanLock() async {
   final auth = LocalAuthentication();
   try {
     if (!await auth.isDeviceSupported()) return false;
-    return await auth.authenticate(localizedReason: 'تأكيد تفعيل قفل التطبيق');
+    return await auth.authenticate(localizedReason: tr('تأكيد تفعيل قفل التطبيق'));
   } on LocalAuthException {
     return false;
   }

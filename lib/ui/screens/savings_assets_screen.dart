@@ -6,6 +6,8 @@ import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'categories_screen.dart' show askText;
+import '../theme.dart';
+import '../../l10n/l10n.dart';
 
 class SavingsAssetsScreen extends StatefulWidget {
   const SavingsAssetsScreen({super.key});
@@ -48,7 +50,7 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     return Scaffold(
-      appBar: AppBar(title: const Text('المدخرات والأصول')),
+      appBar: AppBar(title: Text(tr('المدخرات والأصول'))),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
@@ -56,19 +58,20 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
             margin: const EdgeInsets.all(12),
             child: ListTile(
               leading: const Icon(Icons.account_balance),
-              title: const Text('صافي الثروة'),
-              subtitle: const Text('أرصدة الحسابات + المدخرات + الأصول'),
-              trailing: Text(s.fmt(_netWorth), style: Theme.of(context).textTheme.titleMedium),
+              title: Text(tr('صافي الثروة')),
+              subtitle: Text(tr('أرصدة الحسابات + المدخرات + الأصول')),
+              trailing: Text(s.fmt(_netWorth),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.amount(_netWorth))),
             ),
           ),
           ListTile(
-            title: const Text('أهداف الادخار', style: TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(tr('أهداف الادخار'), style: TextStyle(fontWeight: FontWeight.bold)),
             trailing: IconButton(
               icon: const Icon(Icons.add),
               onPressed: () async {
-                final name = await askText(context, 'اسم الهدف (مثال: سيارة)');
+                final name = await askText(context, tr('اسم الهدف (مثال: سيارة)'));
                 if (name == null || name.isEmpty || !context.mounted) return;
-                final target = Money.parse(await askText(context, 'المبلغ المستهدف') ?? '');
+                final target = Money.parse(await askText(context, tr('المبلغ المستهدف')) ?? '');
                 if (target == null || target == 0) return;
                 await _do(() => s.repo.addSavingsGoal(name, target));
               },
@@ -84,14 +87,14 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
                   const SizedBox(height: 4),
                   LinearProgressIndicator(value: g.progress),
                   const SizedBox(height: 4),
-                  Text('${s.fmt(g.savedAmount)} من ${s.fmt(g.targetAmount)}'),
+                  Text(tr('{0} من {1}', [s.fmt(g.savedAmount), s.fmt(g.targetAmount)])),
                 ],
               ),
               trailing: IconButton(
-                tooltip: 'إيداع',
+                tooltip: tr('إيداع'),
                 icon: const Icon(Icons.add_circle_outline),
                 onPressed: () async {
-                  final amount = Money.parse(await askText(context, 'مبلغ الإيداع في ${g.name}') ?? '');
+                  final amount = Money.parse(await askText(context, tr('مبلغ الإيداع في {0}', [g.name])) ?? '');
                   if (amount == null || amount == 0) return;
                   await _do(() => s.repo.contributeToGoal(g.id, amount, accountId: s.settings.defaultAccountId));
                 },
@@ -99,15 +102,15 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
             ),
           const Divider(),
           ListTile(
-            title: const Text('الأصول', style: TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(tr('الأصول'), style: TextStyle(fontWeight: FontWeight.bold)),
             trailing: PopupMenuButton<String>(
               icon: const Icon(Icons.add),
               itemBuilder: (_) =>
                   [for (final e in assetTypeNames.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
               onSelected: (type) async {
-                final name = await askText(context, 'اسم الأصل (${assetTypeNames[type]})');
+                final name = await askText(context, tr('اسم الأصل ({0})', [assetTypeNames[type]]));
                 if (name == null || name.isEmpty || !context.mounted) return;
-                final value = Money.parse(await askText(context, 'القيمة الحالية') ?? '');
+                final value = Money.parse(await askText(context, tr('القيمة الحالية')) ?? '');
                 if (value == null) return;
                 await _do(() => s.repo.addAsset(name, type, value));
               },
@@ -118,9 +121,9 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
               leading: const Icon(Icons.diamond_outlined),
               title: Text(a.name),
               subtitle: Text(assetTypeNames[a.type] ?? a.type),
-              trailing: Text(s.fmt(a.currentValue)),
+              trailing: Text(s.fmt(a.currentValue), style: TextStyle(color: AppColors.amount(a.currentValue))),
               onTap: () async {
-                final v = Money.parse(await askText(context, 'تحديث قيمة ${a.name}') ?? '');
+                final v = Money.parse(await askText(context, tr('تحديث قيمة {0}', [a.name])) ?? '');
                 if (v != null) await _do(() => s.repo.updateAssetValue(a.id, v));
               },
               onLongPress: () => _do(() => s.repo.deleteAsset(a.id)),

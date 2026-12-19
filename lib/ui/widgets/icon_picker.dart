@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'icons.dart';
+import '../../l10n/l10n.dart';
 
 class IconChoice {
   final String icon;
@@ -39,7 +40,7 @@ Future<IconChoice?> showIconPicker(BuildContext context, {required String icon, 
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => _IconPickerSheet(icon, color, title ?? 'اختر الأيقونة واللون'),
+      builder: (_) => _IconPickerSheet(icon, color, title ?? tr('اختر الأيقونة واللون')),
     );
 
 class _IconPickerSheet extends StatefulWidget {
@@ -88,7 +89,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                   Expanded(child: Text(widget.title, style: theme.textTheme.titleMedium)),
                   FilledButton(
                     onPressed: () => Navigator.pop(context, IconChoice(_icon, _color)),
-                    child: const Text('تم'),
+                    child: Text(tr('تم')),
                   ),
                 ],
               ),
@@ -127,9 +128,9 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: TextField(
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   prefixIcon: Icon(Icons.search),
-                  hintText: 'ابحث: أكل، بنزين، كهرباء...',
+                  hintText: tr('ابحث: أكل، بنزين، كهرباء...'),
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),
@@ -143,7 +144,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                   Padding(
                     padding: const EdgeInsetsDirectional.only(end: 8),
                     child: ChoiceChip(
-                      label: const Text('الكل'),
+                      label: Text(tr('الكل')),
                       selected: _group == null,
                       onSelected: (_) => setState(() => _group = null),
                     ),
@@ -152,7 +153,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                     Padding(
                       padding: const EdgeInsetsDirectional.only(end: 8),
                       child: ChoiceChip(
-                        label: Text(g.name),
+                        label: Text(tr(g.name)),
                         selected: _group == g.id,
                         onSelected: (_) => setState(() => _group = g.id),
                       ),
@@ -163,7 +164,7 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
             const SizedBox(height: 8),
             Expanded(
               child: visible.isEmpty
-                  ? const Center(child: Text('لا توجد نتائج'))
+                  ? Center(child: Text(tr('لا توجد نتائج')))
                   : GridView.builder(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
