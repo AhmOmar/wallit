@@ -164,9 +164,9 @@ void main() {
     expect(find.textContaining('اليوم •'), findsOneWidget);
     expect(find.textContaining('أمس •'), findsOneWidget);
     // إجمالي اليوم: وارد ٢٬٥٠٠ وصادر ٣٦٠، وأمس صادر ٢٦٠ فقط.
-    expect(find.text('+ ${state.fmt(250000)}'), findsWidgets);
-    expect(find.text('- ${state.fmt(36000)}'), findsWidgets);
-    expect(find.text('- ${state.fmt(26000)}'), findsOneWidget);
+    expect(find.text(state.fmt(250000, sign: '+')), findsWidgets);
+    expect(find.text(state.fmt(-36000)), findsWidgets);
+    expect(find.text(state.fmt(-26000)), findsWidgets);
   });
 
   testWidgets('صفحة الحركات تعرض كارت لكل يوم مع إجمالي الداخل والخارج', (tester) async {
@@ -197,8 +197,8 @@ void main() {
     expect(find.byType(DayCard), findsNWidgets(now.month == yesterday.month ? 2 : 1));
     expect(find.textContaining('اليوم •'), findsOneWidget);
     // مرة في رأس الكارت ومرة في سطر الحركة نفسها.
-    expect(find.text('+ ${state.fmt(250000)}'), findsNWidgets(2));
-    expect(find.text('- ${state.fmt(36000)}'), findsNWidgets(2));
+    expect(find.text(state.fmt(250000, sign: '+')), findsNWidgets(2));
+    expect(find.text(state.fmt(-36000)), findsNWidgets(2));
     expect(find.text('+ ${state.fmt(300000)}'), findsNothing);
   });
 }

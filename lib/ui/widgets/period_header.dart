@@ -4,14 +4,15 @@ import 'package:provider/provider.dart';
 
 import '../../core/period.dart';
 import '../../state/app_state.dart';
+import '../../l10n/l10n.dart';
 
 /// اسم الفترة بشهر نهايتها، مثلاً "يناير 2027".
-String periodName(FinancialPeriod p) => DateFormat('MMMM yyyy', 'ar').format(p.nameMonth);
+String periodName(FinancialPeriod p) => DateFormat('MMMM yyyy', lc).format(p.nameMonth);
 
 /// تاريخ الفترة، مثلاً "من 25 ديسمبر 2026 إلى 24 يناير 2027".
 String periodRange(FinancialPeriod p) {
-  final f = DateFormat('d MMMM yyyy', 'ar');
-  return 'من ${f.format(p.start)} إلى ${f.format(p.end)}';
+  final f = DateFormat('d MMMM yyyy', lc);
+  return tr('من {0} إلى {1}', [f.format(p.start), f.format(p.end)]);
 }
 
 /// شريط اختيار الشهر المالي: قائمة منسدلة بالفترات + أسهم السابق / التالي.
@@ -39,7 +40,7 @@ class PeriodHeader extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            tooltip: 'الشهر السابق',
+            tooltip: tr('الشهر السابق'),
             icon: const Icon(Icons.chevron_right),
             onPressed: s.canGoPrevious ? s.goToPreviousPeriod : null,
           ),
@@ -73,7 +74,7 @@ class PeriodHeader extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'الشهر التالي',
+            tooltip: tr('الشهر التالي'),
             icon: const Icon(Icons.chevron_left),
             onPressed: s.canGoNext ? s.goToNextPeriod : null,
           ),

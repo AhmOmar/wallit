@@ -8,6 +8,7 @@ import '../../services/receipt_scanner.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'budgets_screen.dart';
+import '../../l10n/l10n.dart';
 
 /// إضافة حركة جديدة (دخل، مصروف، تحويل) أو تعديل حركة موجودة عند تمرير [existing].
 class AddTransactionScreen extends StatefulWidget {
@@ -112,15 +113,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   Future<void> _save() async {
     final amount = Money.parse(_amount.text);
-    if (amount == null || amount == 0) return _snack('أدخل مبلغاً صحيحاً');
+    if (amount == null || amount == 0) return _snack(tr('أدخل مبلغاً صحيحاً'));
     if (_type == TxType.transfer) {
-      if (_accountId == null || _toAccountId == null) return _snack('اختر الحسابين');
-      if (_accountId == _toAccountId) return _snack('لا يمكن التحويل لنفس الحساب');
+      if (_accountId == null || _toAccountId == null) return _snack(tr('اختر الحسابين'));
+      if (_accountId == _toAccountId) return _snack(tr('لا يمكن التحويل لنفس الحساب'));
       if (_isExternal && !(context.read<AppState>().accountById(_toAccountId)?.isLiability ?? false)) {
-        return _snack('السداد من مصدر خارجي لحسابات الدين بس (بطاقة ائتمان أو تطبيق تمويل)');
+        return _snack(tr('السداد من مصدر خارجي لحسابات الدين بس (بطاقة ائتمان أو تطبيق تمويل)'));
       }
     } else if (!_isSaving && _category == null) {
-      return _snack('اختر الفئة');
+      return _snack(tr('اختر الفئة'));
     }
     final s = context.read<AppState>();
     final isTransfer = _type == TxType.transfer;
@@ -170,7 +171,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       // مصروف على كارت ائتمان أو تطبيق تمويل: نحذّر لو قرّب من الحد.
       if (_type == TxType.expense)
         if (s.accountById(accountId) case final a?)
-          if (s.creditAlert(a) case final c?) 'تنبيه: ${c.message}',
+          if (s.creditAlert(a) case final c?) tr('تنبيه: {0}', [c.message]),
     ].whereType<String>().join('\n');
     final messenger = ScaffoldMessenger.of(context);
     Navigator.pop(context, true);
@@ -209,7 +210,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       controller: _note,
       focusNode: _noteFocus,
       decoration: InputDecoration(
-        labelText: suggest ? 'الوصف (اكتب أول حرف وهنقترح من اللي قبل كده)' : 'ملاحظة (اختياري)',
+        labelText: suggest ? tr('الوصف (اكتب أول حرف وهنقترح من اللي قبل كده)') : tr('ملاحظة (اختياري)'),
         prefixIcon: suggest ? const Icon(Icons.manage_search) : null,
         border: const OutlineInputBorder(),
       ),
@@ -267,12 +268,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('صوّر الإيصال'),
+            title: Text(tr('صوّر الإيصال')),
             onTap: () => Navigator.pop(c, true),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('اختار صورة من المعرض'),
+            title: Text(tr('اختار صورة من المعرض')),
             onTap: () => Navigator.pop(c, false),
           ),
         ]),
@@ -282,7 +283,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     try {
       final r = await ReceiptScanner.scan(fromCamera: fromCamera);
       if (r == null || !mounted) return;
-      if (r.isEmpty) return _snack('مقدرتش أقرا الإيصال، جرّب صورة أوضح');
+      if (r.isEmpty) return _snack(tr('مقدرتش أقرا الإيصال، جرّب صورة أوضح'));
       setState(() {
         if (r.amount != null) _amount.text = _plain(r.amount!);
         if (r.date != null) _date = r.date!;
@@ -293,9 +294,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           _item = null;
         }
       });
-      _snack(r.amount == null ? 'مالقيتش الإجمالي، اكتبه بإيدك' : 'اتملت البيانات من الإيصال، راجعها واختار الفئة');
+      _snack(r.amount == null ? tr('مالقيتش الإجمالي، اكتبه بإيدك') : tr('اتملت البيانات من الإيصال، راجعها واختار الفئة'));
     } catch (_) {
-      _snack('تعذر قراءة الإيصال');
+      _snack(tr('تعذر قراءة الإيصال'));
     }
   }
 
@@ -310,12 +311,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
         items: [
           if (allowExternal)
-            const DropdownMenuItem(
+            DropdownMenuItem(
               value: AddTransactionScreen.externalSource,
               child: Row(children: [
                 Icon(Icons.output_outlined, size: 18),
                 SizedBox(width: 8),
-                Text('مصدر خارجي (من برّه التطبيق)'),
+                Text(tr('مصدر خارجي (من برّه التطبيق)')),
               ]),
             ),
           for (final a in s.accounts)
@@ -338,11 +339,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEdit ? 'تعديل الحركة' : (widget.fromSms != null ? 'تأكيد عملية من رسالة' : 'حركة جديدة')),
+        title: Text(_isEdit ? tr('تعديل الحركة') : (widget.fromSms != null ? tr('تأكيد عملية من رسالة') : tr('حركة جديدة'))),
         actions: [
           if (!_isEdit && widget.fromSms == null && ReceiptScanner.supported)
-            IconButton(tooltip: 'من صورة الإيصال', icon: const Icon(Icons.document_scanner_outlined), onPressed: _scanReceipt),
-          if (_isEdit) IconButton(tooltip: 'حذف', icon: const Icon(Icons.delete_outline), onPressed: _delete),
+            IconButton(tooltip: tr('من صورة الإيصال'), icon: const Icon(Icons.document_scanner_outlined), onPressed: _scanReceipt),
+          if (_isEdit) IconButton(tooltip: tr('حذف'), icon: const Icon(Icons.delete_outline), onPressed: _delete),
         ],
       ),
       body: ListView(
@@ -356,7 +357,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('رسالة من ${sms.bank ?? sms.sender}', style: theme.textTheme.labelLarge),
+                    Text(tr('رسالة من {0}', [sms.bank ?? sms.sender]), style: theme.textTheme.labelLarge),
                     const SizedBox(height: 4),
                     Text(sms.body, style: theme.textTheme.bodySmall),
                     if (sms.last4 != null && sms.accountId == null) ...[
@@ -366,8 +367,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         dense: true,
                         value: _rememberLast4,
                         onChanged: (v) => setState(() => _rememberLast4 = v ?? true),
-                        title: Text('اربط الكارت المنتهي بـ ${sms.last4} بالحساب اللي هختاره'),
-                        subtitle: const Text('الرسايل الجاية من الكارت ده تتطابق لوحدها'),
+                        title: Text(tr('اربط الكارت المنتهي بـ {0} بالحساب اللي هختاره', [sms.last4])),
+                        subtitle: Text(tr('الرسايل الجاية من الكارت ده تتطابق لوحدها')),
                       ),
                     ],
                   ],
@@ -375,13 +376,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ),
             ),
           if (_isSaving)
-            const Card(child: ListTile(leading: Icon(Icons.savings_outlined), title: Text('إيداع في هدف ادخار')))
+            Card(child: ListTile(leading: Icon(Icons.savings_outlined), title: Text(tr('إيداع في هدف ادخار'))))
           else
             SegmentedButton<TxType>(
-              segments: const [
-                ButtonSegment(value: TxType.expense, label: Text('مصروف'), icon: Icon(Icons.arrow_upward)),
-                ButtonSegment(value: TxType.income, label: Text('دخل'), icon: Icon(Icons.arrow_downward)),
-                ButtonSegment(value: TxType.transfer, label: Text('تحويل'), icon: Icon(Icons.swap_horiz)),
+              segments: [
+                ButtonSegment(value: TxType.expense, label: Text(tr('مصروف')), icon: Icon(Icons.arrow_upward)),
+                ButtonSegment(value: TxType.income, label: Text(tr('دخل')), icon: Icon(Icons.arrow_downward)),
+                ButtonSegment(value: TxType.transfer, label: Text(tr('تحويل')), icon: Icon(Icons.swap_horiz)),
               ],
               selected: {_type},
               onSelectionChanged: (v) => setState(() {
@@ -400,7 +401,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             style: theme.textTheme.headlineSmall,
             decoration: InputDecoration(
-              labelText: 'المبلغ',
+              labelText: tr('المبلغ'),
               suffixText: Currencies.byCode(s.settings.currencyCode).symbol,
               border: const OutlineInputBorder(),
             ),
@@ -411,26 +412,26 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           if (_type == TxType.transfer) ...[
             Builder(builder: (context) {
               final toDebt = s.accountById(_toAccountId)?.isLiability ?? false;
-              return _accountPicker(s, 'من حساب', _accountId, (v) => setState(() => _accountId = v),
+              return _accountPicker(s, tr('من حساب'), _accountId, (v) => setState(() => _accountId = v),
                   allowExternal: toDebt || _isExternal);
             }),
             if (_isExternal)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 12, top: 6),
-                child: Text('سداد بفلوس من برّه التطبيق: يقلل الدين من غير ما يتحسب دخل ولا مصروف.',
+                child: Text(tr('سداد بفلوس من برّه التطبيق: يقلل الدين من غير ما يتحسب دخل ولا مصروف.'),
                     style: theme.textTheme.bodySmall),
               ),
             const SizedBox(height: 12),
-            _accountPicker(s, 'إلى حساب', _toAccountId, (v) => setState(() => _toAccountId = v)),
+            _accountPicker(s, tr('إلى حساب'), _toAccountId, (v) => setState(() => _toAccountId = v)),
             if (s.accounts.length < 2 && !_isExternal)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('أضف حساباً ثانياً من شاشة الحسابات لتتمكن من التحويل.',
+                child: Text(tr('أضف حساباً ثانياً من شاشة الحسابات لتتمكن من التحويل.'),
                     style: TextStyle(color: theme.colorScheme.error)),
               ),
           ] else ...[
             if (!_isSaving) ...[
-              Text('الفئة', style: theme.textTheme.labelLarge),
+              Text(tr('الفئة'), style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -450,7 +451,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               ),
               if (_category != null && _category!.items.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Text('البند', style: theme.textTheme.labelLarge),
+                Text(tr('البند'), style: theme.textTheme.labelLarge),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 8,
@@ -469,12 +470,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               const SizedBox(height: 16),
             ],
             if (s.accounts.length > 1 || _isEdit)
-              _accountPicker(s, 'الحساب', _accountId, (v) => setState(() => _accountId = v)),
+              _accountPicker(s, tr('الحساب'), _accountId, (v) => setState(() => _accountId = v)),
           ],
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.event),
-            title: Text(DateFormat('EEEE d MMMM yyyy', 'ar').format(_date)),
+            title: Text(DateFormat('EEEE d MMMM yyyy', lc).format(_date)),
             trailing: const Icon(Icons.edit_calendar_outlined),
             onTap: () async {
               final d = await showDatePicker(
@@ -490,7 +491,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           FilledButton.icon(
             onPressed: _save,
             icon: const Icon(Icons.check),
-            label: Text(_isEdit ? 'حفظ التعديل' : 'حفظ'),
+            label: Text(_isEdit ? tr('حفظ التعديل') : tr('حفظ')),
           ),
         ],
       ),
@@ -498,13 +499,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 }
 
-Future<bool?> confirmDelete(BuildContext context, {String title = 'حذف الحركة؟'}) => showDialog<bool>(
+Future<bool?> confirmDelete(BuildContext context, {String? title}) => showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(title),
+        title: Text(title ?? tr('حذف الحركة؟')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('حذف')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('إلغاء'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('حذف'))),
         ],
       ),
     );

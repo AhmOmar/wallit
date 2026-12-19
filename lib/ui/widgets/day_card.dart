@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
+import '../../l10n/l10n.dart';
 
 /// يقسّم الحركات (المرتبة الأحدث أولاً) إلى مجموعات، مجموعة لكل يوم.
 List<List<TransactionRecord>> groupByDay(List<TransactionRecord> txs) {
@@ -53,11 +54,11 @@ class DayCard extends StatelessWidget {
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(date.year, date.month, date.day);
     final diff = today.difference(day).inDays;
-    final pattern = date.year == now.year ? 'EEEE، d MMMM' : 'EEEE، d MMMM yyyy';
-    final formatted = DateFormat(pattern, 'ar').format(date);
+    final pattern = date.year == now.year ? tr('EEEE، d MMMM') : tr('EEEE، d MMMM yyyy');
+    final formatted = DateFormat(pattern, lc).format(date);
     final label = switch (diff) {
-      0 => 'اليوم • $formatted',
-      1 => 'أمس • $formatted',
+      0 => tr('اليوم • {0}', [formatted]),
+      1 => tr('أمس • {0}', [formatted]),
       _ => formatted,
     };
 
@@ -82,13 +83,13 @@ class DayCard extends StatelessWidget {
                 ),
                 if (dayIn > 0)
                   Text(
-                    '+ ${s.fmt(dayIn)}',
+                    s.fmt(dayIn, sign: '+'),
                     style: theme.textTheme.labelMedium?.copyWith(color: AppColors.income, fontWeight: FontWeight.bold),
                   ),
                 if (dayIn > 0 && dayOut > 0) const SizedBox(width: 10),
                 if (dayOut > 0)
                   Text(
-                    '- ${s.fmt(dayOut)}',
+                    s.fmt(-dayOut),
                     style: theme.textTheme.labelMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.bold),
                   ),
               ],

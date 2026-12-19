@@ -175,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('خلصت التجربة المجانية'), findsOneWidget);
     expect(find.text(device), findsOneWidget);
-    expect(find.text('400 ج.م'), findsOneWidget);
+    expect(find.text('E£ 400'), findsOneWidget);
     expect(find.text('حركة جديدة'), findsNothing, reason: 'التطبيق مقفول');
 
     // صاحب التطبيق وافق: السيرفر بيرجع ترخيص مدى الحياة

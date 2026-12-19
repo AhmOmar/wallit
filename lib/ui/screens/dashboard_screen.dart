@@ -13,6 +13,7 @@ import '../widgets/transaction_tile.dart';
 import 'accounts_screen.dart';
 import 'add_transaction_screen.dart';
 import 'budgets_screen.dart';
+import '../../l10n/l10n.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -49,8 +50,8 @@ class DashboardScreen extends StatelessWidget {
               color: AppColors.expense.withValues(alpha: 0.1),
               child: ListTile(
                 leading: const IconBadge(icon: Icons.warning_amber_rounded, color: AppColors.expense),
-                title: Text('لديك ${overdue.length} فاتورة متأخرة عن السداد'),
-                subtitle: Text(overdue.map((r) => r.billName).join('، ')),
+                title: Text(tr('لديك {0} فاتورة متأخرة عن السداد', [overdue.length])),
+                subtitle: Text(overdue.map((r) => r.billName).join(tr('، '))),
               ),
             ),
           for (final alert in s.alerts)
@@ -78,12 +79,12 @@ class DashboardScreen extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: ListTile(
                 leading: const IconBadge(icon: Icons.sms_outlined, color: Color(0xFF14B8A6)),
-                title: Text('${s.pendingImports} عملية من رسايل البنك مستنية تأكيدك'),
+                title: Text(tr('{0} عملية من رسايل البنك مستنية تأكيدك', [s.pendingImports])),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsImportsScreen())),
               ),
             ),
-          const _SectionTitle('حساباتي'),
+          _SectionTitle(tr('حساباتي')),
           SizedBox(
             height: 118,
             child: ListView(
@@ -101,15 +102,15 @@ class DashboardScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: [
-                _StatCard('ادخار', s.fmt(sum.saving), AppColors.saving, Icons.savings_outlined),
-                _StatCard('المتبقي', s.fmt(sum.net), theme.colorScheme.primary, Icons.account_balance_wallet_outlined),
+                _StatCard(tr('ادخار'), s.fmt(sum.saving), AppColors.saving, Icons.savings_outlined),
+                _StatCard(tr('المتبقي'), s.fmt(sum.net), AppColors.amount(sum.net, theme.colorScheme.primary)!, Icons.account_balance_wallet_outlined),
               ],
             ),
           ),
           if (sum.income > 0) _SpendMeter(spent: sum.expense + sum.saving, income: sum.income),
           const BudgetsSummaryCard(),
           if (sum.expenseByCategory.isNotEmpty) ...[
-            const _SectionTitle('توزيع المصروفات'),
+            _SectionTitle(tr('توزيع المصروفات')),
             Card(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               child: Padding(
@@ -139,7 +140,7 @@ class DashboardScreen extends StatelessWidget {
                           Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('المصروف', style: theme.textTheme.labelMedium),
+                              Text(tr('المصروف'), style: theme.textTheme.labelMedium),
                               Text(s.fmt(sum.expense),
                                   style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                             ],
@@ -184,12 +185,12 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
           ],
-          const _SectionTitle('آخر الحركات'),
+          _SectionTitle(tr('آخر الحركات')),
           if (s.transactions.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(24),
               child: Center(
-                  child: Text('لا توجد حركات في هذا الشهر بعد.\nاضغط "حركة جديدة" للبدء.', textAlign: TextAlign.center)),
+                  child: Text(tr('لا توجد حركات في هذا الشهر بعد.\nاضغط "حركة جديدة" للبدء.'), textAlign: TextAlign.center)),
             )
           else
             Card(
@@ -208,9 +209,9 @@ class DashboardScreen extends StatelessWidget {
 
   static String _greeting() {
     final h = DateTime.now().hour;
-    if (h < 12) return 'صباح الخير';
-    if (h < 18) return 'نهارك سعيد';
-    return 'مساء الخير';
+    if (h < 12) return tr('صباح الخير');
+    if (h < 18) return tr('نهارك سعيد');
+    return tr('مساء الخير');
   }
 }
 
@@ -235,23 +236,25 @@ class _HeroCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('صافي الثروة', style: t.labelLarge?.copyWith(color: Colors.white70)),
+          Text(tr('صافي الثروة'), style: t.labelLarge?.copyWith(color: Colors.white70)),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(s.fmt(s.netWorth),
-                style: t.headlineLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+                style: t.headlineLarge
+                    ?.copyWith(color: AppColors.amount(s.netWorth, Colors.white, true), fontWeight: FontWeight.w800)),
           ),
-          Text('في الحسابات: ${s.fmt(s.totalBalance)}', style: t.bodySmall?.copyWith(color: Colors.white70)),
+          Text(tr('في الحسابات: {0}', [s.fmt(s.totalBalance)]),
+              style: t.bodySmall?.copyWith(color: AppColors.amount(s.totalBalance, Colors.white70, true))),
           if (s.totalOwed > 0)
-            Text('مستحق لتطبيقات التمويل: ${s.fmt(s.totalOwed)}',
+            Text(tr('مستحق لتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
                 style: t.bodySmall?.copyWith(color: Colors.white70)),
           const SizedBox(height: 18),
           Row(
             children: [
-              Expanded(child: _HeroStat('دخل الشهر', s.fmt(sum.income), Icons.south_west, AppColors.income)),
+              Expanded(child: _HeroStat(tr('دخل الشهر'), s.fmt(sum.income), Icons.south_west, AppColors.income)),
               const SizedBox(width: 12),
-              Expanded(child: _HeroStat('مصروف الشهر', s.fmt(sum.expense), Icons.north_east, AppColors.expense)),
+              Expanded(child: _HeroStat(tr('مصروف الشهر'), s.fmt(sum.expense), Icons.north_east, AppColors.expense)),
             ],
           ),
         ],
@@ -330,7 +333,8 @@ class _AccountCard extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(s.fmt(balance),
-                    style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+                    style: TextStyle(
+                        color: AppColors.amount(balance, Colors.white, true), fontSize: 20, fontWeight: FontWeight.w800)),
               ),
               Text(accountTypeNames[a.type] ?? '', style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
@@ -359,7 +363,7 @@ class _AddAccountCard extends StatelessWidget {
           children: [
             Icon(Icons.add_card, color: scheme.primary),
             const SizedBox(height: 6),
-            Text('حساب جديد', style: TextStyle(color: scheme.primary)),
+            Text(tr('حساب جديد'), style: TextStyle(color: scheme.primary)),
           ],
         ),
       ),
@@ -385,7 +389,7 @@ class _SpendMeter extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              const Expanded(child: Text('صرفت من دخلك', style: TextStyle(fontWeight: FontWeight.w600))),
+              Expanded(child: Text(tr('صرفت من دخلك'), style: TextStyle(fontWeight: FontWeight.w600))),
               Text('${(spent * 100 / income).round()}%', style: TextStyle(color: color, fontWeight: FontWeight.w800)),
             ]),
             const SizedBox(height: 10),
@@ -400,7 +404,7 @@ class _SpendMeter extends StatelessWidget {
             ),
             if (over) ...[
               const SizedBox(height: 8),
-              const Text('مصروفاتك تجاوزت دخلك هذا الشهر', style: TextStyle(color: AppColors.expense)),
+              Text(tr('مصروفاتك تجاوزت دخلك هذا الشهر'), style: TextStyle(color: AppColors.expense)),
             ],
           ],
         ),

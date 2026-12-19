@@ -56,6 +56,7 @@ Future<void> main() async {
   // محاولة تعديل بدون اشتراك ليست خطأ: شاشة الاشتراك تظهر بدلاً منها.
   PlatformDispatcher.instance.onError = (e, _) => e is PremiumRequired;
   await initializeDateFormatting('ar');
+  await initializeDateFormatting('en');
   final db = await AppDatabase.open(); // تُنشأ القاعدة تلقائياً عند أول تشغيل
   final billing = _createBilling();
   // البيع المباشر: لو مفيش نت، init بيكمل بالترخيص المحفوظ بدل ما يعلّق التطبيق.
@@ -85,11 +86,14 @@ class WallitApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mode = context.select<AppState, String>((s) => s.settings.themeMode);
+    final lang = context.select<AppState, String>((s) => s.language);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       title: 'WaLLIt',
       debugShowCheckedModeBanner: false,
-      locale: const Locale('ar'),
+      // تغيير اللغة بيعيد بناء الشاشات كلها عشان كل النصوص تتترجم.
+      key: ValueKey(lang),
+      locale: Locale(lang),
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,

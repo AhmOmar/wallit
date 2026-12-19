@@ -11,6 +11,7 @@ import '../widgets/day_card.dart';
 import '../widgets/transaction_tile.dart';
 import 'add_transaction_screen.dart';
 import 'debt_panel.dart';
+import '../../l10n/l10n.dart';
 
 /// قائمة كل الحسابات بأرصدتها، والضغط على حساب يفتح حركاته.
 class AccountsScreen extends StatelessWidget {
@@ -27,9 +28,9 @@ class AccountsScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
           child: Row(
             children: [
-              Expanded(child: Text('حساباتي', style: Theme.of(context).textTheme.headlineSmall)),
+              Expanded(child: Text(tr('حساباتي'), style: Theme.of(context).textTheme.headlineSmall)),
               IconButton(
-                tooltip: 'تحويل بين حسابات',
+                tooltip: tr('تحويل بين حسابات'),
                 icon: const Icon(Icons.swap_horiz),
                 onPressed: () {
                   if (!s.ensurePremium()) return;
@@ -40,7 +41,7 @@ class AccountsScreen extends StatelessWidget {
                 },
               ),
               IconButton(
-                tooltip: 'إضافة حساب',
+                tooltip: tr('إضافة حساب'),
                 icon: const Icon(Icons.add_card),
                 onPressed: () => showAccountForm(context),
               ),
@@ -54,19 +55,19 @@ class AccountsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('إجمالي الأرصدة', style: TextStyle(color: Colors.white70)),
+              Text(tr('إجمالي الأرصدة'), style: TextStyle(color: Colors.white70)),
               const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   s.fmt(s.totalBalance),
                   style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+                      ?.copyWith(color: AppColors.amount(s.totalBalance, Colors.white, true), fontWeight: FontWeight.w800),
                 ),
               ),
-              Text('${s.accounts.length} حساب', style: const TextStyle(color: Colors.white70)),
+              Text(tr('{0} حساب', [s.accounts.length]), style: const TextStyle(color: Colors.white70)),
               if (s.totalOwed > 0)
-                Text('منها مستحق على البطاقات وتطبيقات التمويل: ${s.fmt(s.totalOwed)}',
+                Text(tr('منها مستحق على البطاقات وتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
                     style: const TextStyle(color: Colors.white70)),
             ],
           ),
@@ -86,9 +87,9 @@ class AccountsScreen extends StatelessWidget {
             ),
           ),
         if (s.accounts.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.all(32),
-            child: Center(child: Text('لا توجد حسابات. أضف حسابك الأول.')),
+            child: Center(child: Text(tr('لا توجد حسابات. أضف حسابك الأول.'))),
           ),
       ],
     );
@@ -99,7 +100,7 @@ class AccountsScreen extends StatelessWidget {
 String? _availableText(AppState s, Account a) {
   final avail = s.creditOf(a).available;
   if (avail == null) return null;
-  return avail < 0 ? 'متجاوز الحد' : 'متاح ${s.fmt(avail)}';
+  return avail < 0 ? tr('متجاوز الحد') : tr('متاح {0}', [s.fmt(avail)]);
 }
 
 /// رصيد الحساب في القائمة. حساب التمويل يُعرض كمبلغ مستحق (موجب) بدل رصيد سالب.
@@ -119,7 +120,7 @@ class _BalanceText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text(s.fmt(-balance), style: style),
-        Text('مستحق', style: Theme.of(context).textTheme.labelSmall),
+        Text(tr('مستحق'), style: Theme.of(context).textTheme.labelSmall),
       ],
     );
   }
@@ -173,7 +174,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
     if (account == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Text('الحساب غير موجود')),
+        body: Center(child: Text(tr('الحساب غير موجود'))),
       );
     }
     final txs = _txs;
@@ -200,7 +201,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
         title: Text(account.name),
         actions: [
           IconButton(
-            tooltip: 'تعديل الحساب',
+            tooltip: tr('تعديل الحساب'),
             icon: const Icon(Icons.edit_outlined),
             onPressed: () => showAccountForm(context, account: account),
           ),
@@ -215,7 +216,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
           );
         },
         icon: const Icon(Icons.add),
-        label: const Text('حركة جديدة'),
+        label: Text(tr('حركة جديدة')),
       ),
       body: txs == null
           ? const Center(child: CircularProgressIndicator())
@@ -238,18 +239,20 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text(account.isLiability && balance <= 0 ? 'المبلغ المستحق عليك' : 'الرصيد الحالي',
+                        Text(account.isLiability && balance <= 0 ? tr('المبلغ المستحق عليك') : tr('الرصيد الحالي'),
                             style: Theme.of(context).textTheme.labelMedium),
                         Text(
                           s.fmt(account.isLiability && balance <= 0 ? -balance : balance),
-                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
+                          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.amount(account.isLiability && balance <= 0 ? -balance : balance)),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(child: _MiniStat('وارد', s.fmt(totalIn), AppColors.income)),
-                            Expanded(child: _MiniStat('صادر', s.fmt(totalOut), Theme.of(context).colorScheme.error)),
-                            Expanded(child: _MiniStat('رصيد افتتاحي', s.fmt(account.openingBalance), null)),
+                            Expanded(child: _MiniStat(tr('وارد'), s.fmt(totalIn), AppColors.income)),
+                            Expanded(child: _MiniStat(tr('صادر'), s.fmt(totalOut), Theme.of(context).colorScheme.error)),
+                            Expanded(child: _MiniStat(tr('رصيد افتتاحي'), s.fmt(account.openingBalance), AppColors.amount(account.openingBalance))),
                           ],
                         ),
                       ],
@@ -267,10 +270,10 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           padding: const EdgeInsetsDirectional.only(end: 8),
                           child: ChoiceChip(
                             label: Text(switch (f) {
-                              _Filter.all => 'الكل (${txs.length})',
-                              _Filter.income => 'دخل',
-                              _Filter.expense => 'مصروف',
-                              _Filter.transfer => 'تحويلات',
+                              _Filter.all => tr('الكل ({0})', [txs.length]),
+                              _Filter.income => tr('دخل'),
+                              _Filter.expense => tr('مصروف'),
+                              _Filter.transfer => tr('تحويلات'),
                             }),
                             selected: _filter == f,
                             onSelected: (_) => setState(() => _filter = f),
@@ -281,9 +284,9 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                 ),
                 const SizedBox(height: 4),
                 if (visible.isEmpty)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(32),
-                    child: Center(child: Text('لا توجد حركات')),
+                    child: Center(child: Text(tr('لا توجد حركات'))),
                   ),
                 for (final day in groupByDay(visible))
                   DayCard(
@@ -409,7 +412,7 @@ class _AccountFormState extends State<_AccountForm> {
 
   Future<void> _archive() async {
     final nav = Navigator.of(context);
-    final ok = await confirmDelete(context, title: 'إخفاء الحساب؟ ستبقى حركاته محفوظة.');
+    final ok = await confirmDelete(context, title: tr('إخفاء الحساب؟ ستبقى حركاته محفوظة.'));
     if (ok != true || !mounted) return;
     await context.read<AppState>().run((r) => r.archiveAccount(widget.account!.id));
     nav.popUntil((r) => r.isFirst);
@@ -424,17 +427,17 @@ class _AccountFormState extends State<_AccountForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(widget.account == null ? 'حساب جديد' : 'تعديل الحساب', style: Theme.of(context).textTheme.titleLarge),
+            Text(widget.account == null ? tr('حساب جديد') : tr('تعديل الحساب'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 16),
             TextField(
               controller: _name,
               autofocus: widget.account == null,
-              decoration: const InputDecoration(labelText: 'اسم الحساب', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('اسم الحساب'), border: OutlineInputBorder()),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: _type,
-              decoration: const InputDecoration(labelText: 'النوع', border: OutlineInputBorder()),
+              decoration: InputDecoration(labelText: tr('النوع'), border: OutlineInputBorder()),
               items: [for (final e in accountTypeNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: (v) => setState(() {
                 // نغيّر الأيقونة مع النوع ما دام المستخدم لم يختر أيقونة بنفسه.
@@ -453,15 +456,15 @@ class _AccountFormState extends State<_AccountForm> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
               decoration: InputDecoration(
                 labelText: switch (_type) {
-                  'financing' || 'card' => 'المبلغ المستحق عليك حالياً',
-                  'investment' => 'القيمة الحالية للاستثمار',
-                  _ => 'الرصيد الافتتاحي',
+                  'financing' || 'card' => tr('المبلغ المستحق عليك حالياً'),
+                  'investment' => tr('القيمة الحالية للاستثمار'),
+                  _ => tr('الرصيد الافتتاحي'),
                 },
                 helperText: switch (_type) {
                   'financing' || 'card' =>
-                    'اكتبه موجباً. المشتريات مصروف من الحساب ده، والسداد من زر "سداد" في صفحة الحساب (من حساب تاني أو من مصدر خارجي).',
-                  'investment' => 'المبلغ المستثمر أو قيمة المحفظة اليوم. الإيداع والسحب سجّلهما تحويلاً.',
-                  _ => 'الرصيد قبل تسجيل أي حركة. استخدم - للديون مثل البطاقة الائتمانية.',
+                    tr('اكتبه موجباً. المشتريات مصروف من الحساب ده، والسداد من زر "سداد" في صفحة الحساب (من حساب تاني أو من مصدر خارجي).'),
+                  'investment' => tr('المبلغ المستثمر أو قيمة المحفظة اليوم. الإيداع والسحب سجّلهما تحويلاً.'),
+                  _ => tr('الرصيد قبل تسجيل أي حركة. استخدم - للديون مثل البطاقة الائتمانية.'),
                 },
                 helperMaxLines: 3,
                 border: const OutlineInputBorder(),
@@ -472,9 +475,9 @@ class _AccountFormState extends State<_AccountForm> {
               TextField(
                 controller: _limit,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'الحد الائتماني (اختياري)',
-                  helperText: 'عشان نوريك المتاح ونحذرك لما تقرب منه',
+                decoration: InputDecoration(
+                  labelText: tr('الحد الائتماني (اختياري)'),
+                  helperText: tr('عشان نوريك المتاح ونحذرك لما تقرب منه'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -484,9 +487,9 @@ class _AccountFormState extends State<_AccountForm> {
               TextField(
                 controller: _last4,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'آخر 4 أرقام من الكارت (اختياري)',
-                  helperText: 'لسحب العمليات من رسايل البنك. أكتر من كارت؟ افصل بينهم بفاصلة',
+                decoration: InputDecoration(
+                  labelText: tr('آخر 4 أرقام من الكارت (اختياري)'),
+                  helperText: tr('لسحب العمليات من رسايل البنك. أكتر من كارت؟ افصل بينهم بفاصلة'),
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -495,8 +498,8 @@ class _AccountFormState extends State<_AccountForm> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: IconBadge(icon: iconFor(_icon), color: Color(_color)),
-              title: const Text('الأيقونة واللون'),
-              subtitle: const Text('اضغط للاختيار من أكثر من 300 أيقونة'),
+              title: Text(tr('الأيقونة واللون')),
+              subtitle: Text(tr('اضغط للاختيار من أكثر من 300 أيقونة')),
               trailing: const Icon(Icons.chevron_left),
               onTap: () async {
                 final r = await showIconPicker(context, icon: _icon, color: _color);
@@ -509,13 +512,13 @@ class _AccountFormState extends State<_AccountForm> {
               },
             ),
             const SizedBox(height: 20),
-            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: const Text('حفظ')),
+            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.check), label: Text(tr('حفظ'))),
             if (widget.account != null) ...[
               const SizedBox(height: 8),
               TextButton.icon(
                 onPressed: _archive,
                 icon: const Icon(Icons.archive_outlined),
-                label: const Text('إخفاء الحساب'),
+                label: Text(tr('إخفاء الحساب')),
               ),
             ],
           ],

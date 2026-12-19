@@ -7,6 +7,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../data/app_database.dart';
 import '../data/finance_repository.dart';
+import '../l10n/l10n.dart';
 
 /// التصدير والنسخ الاحتياطي عبر قائمة المشاركة في الهاتف
 /// (Google Drive، واتساب، البريد، الملفات...) بدون أي خادم.
@@ -27,7 +28,7 @@ class DataTools {
     final csv = await repo.exportCsv(from: from, to: to);
     final f = await _temp('wallit-transactions-${_stamp()}.csv');
     await f.writeAsString(csv, encoding: utf8, flush: true);
-    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: 'حركات WaLLIt'));
+    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: tr('حركات WaLLIt')));
   }
 
   /// نسخة احتياطية كاملة: نسخة من ملف قاعدة البيانات.
@@ -37,7 +38,7 @@ class DataTools {
     await File(db.path).copy(f.path);
     await SharePlus.instance.share(ShareParams(
       files: [XFile(f.path, mimeType: 'application/octet-stream')],
-      subject: 'نسخة احتياطية WaLLIt ${_stamp()}',
+      subject: tr('نسخة احتياطية WaLLIt {0}', [_stamp()]),
     ));
   }
 

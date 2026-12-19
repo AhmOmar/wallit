@@ -2,6 +2,8 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
+
 /// تكرار النسخ التلقائي.
 enum BackupFrequency { daily, weekly, monthly }
 
@@ -68,9 +70,9 @@ class AutoBackupConfig {
 
   /// وصف قصير للجدول: "كل جمعة"، "يوم 5 من كل شهر"...
   String get scheduleLabel => switch (frequency) {
-        BackupFrequency.daily => 'كل يوم',
-        BackupFrequency.weekly => 'كل أسبوع يوم ${backupWeekdays[weekday]}',
-        BackupFrequency.monthly => 'يوم $dayOfMonth من كل شهر',
+        BackupFrequency.daily => tr('كل يوم'),
+        BackupFrequency.weekly => tr('كل أسبوع يوم {0}', [tr(backupWeekdays[weekday] ?? '')]),
+        BackupFrequency.monthly => tr('يوم {0} من كل شهر', [dayOfMonth]),
       };
 }
 
@@ -135,7 +137,7 @@ class AutoBackup {
     try {
       return await _ch.invokeMethod(method);
     } on PlatformException catch (e) {
-      throw AutoBackupException(e.message ?? 'تعذر إتمام العملية');
+      throw AutoBackupException(e.message ?? tr('تعذر إتمام العملية'));
     }
   }
 }

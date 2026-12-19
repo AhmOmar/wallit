@@ -11,6 +11,7 @@ import 'dashboard_screen.dart';
 import 'more_screen.dart';
 import 'paywall_screen.dart';
 import 'transactions_screen.dart';
+import '../../l10n/l10n.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -59,18 +60,18 @@ class _HomeShellState extends State<HomeShell> {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddTransactionScreen()));
               },
               icon: const Icon(Icons.add),
-              label: const Text('حركة جديدة'),
+              label: Text(tr('حركة جديدة')),
             )
           : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: 'الحسابات'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'الحركات'),
-          NavigationDestination(icon: Icon(Icons.notifications_outlined), label: 'الفواتير'),
-          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'المزيد'),
+        destinations: [
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: tr('الرئيسية')),
+          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), label: tr('الحسابات')),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: tr('الحركات')),
+          NavigationDestination(icon: Icon(Icons.notifications_outlined), label: tr('الفواتير')),
+          NavigationDestination(icon: Icon(Icons.more_horiz), label: tr('المزيد')),
         ],
       ),
     );
@@ -85,13 +86,13 @@ class _ReadOnlyBanner extends StatelessWidget {
         color: const Color(0xFFFEF3C7),
         child: InkWell(
           onTap: () => openPaywall(context),
-          child: const Padding(
+          child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Row(children: [
               Icon(Icons.lock_clock, color: Color(0xFF92400E)),
               SizedBox(width: 10),
               Expanded(
-                child: Text('وضع العرض فقط: اشترك أو ابدأ تجربتك المجانية عشان تضيف وتعدّل',
+                child: Text(tr('وضع العرض فقط: اشترك أو ابدأ تجربتك المجانية عشان تضيف وتعدّل'),
                     style: TextStyle(color: Color(0xFF92400E))),
               ),
               Icon(Icons.chevron_left, color: Color(0xFF92400E)),

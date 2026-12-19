@@ -8,6 +8,7 @@ import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
 import 'add_transaction_screen.dart';
+import '../../l10n/l10n.dart';
 
 /// عمليات اتقرت من رسايل البنوك ومستنية تأكيدك قبل ما تتسجل.
 class SmsImportsScreen extends StatefulWidget {
@@ -61,10 +62,10 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
     try {
       final added = await _state!.importSms((since) => SmsInbox.read(since: since));
       if (!silent) {
-        messenger.showSnackBar(SnackBar(content: Text(added == 0 ? 'مفيش عمليات جديدة' : 'لقيت $added عملية جديدة')));
+        messenger.showSnackBar(SnackBar(content: Text(added == 0 ? tr('مفيش عمليات جديدة') : tr('لقيت {0} عملية جديدة', [added]))));
       }
     } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('تعذر قراءة الرسايل')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('تعذر قراءة الرسايل'))));
     } finally {
       if (mounted) setState(() => _scanning = false);
     }
@@ -77,11 +78,11 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
     final st = _status;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('عمليات من رسايل البنوك'),
+        title: Text(tr('عمليات من رسايل البنوك')),
         actions: [
           if (st?.supported ?? false)
             IconButton(
-              tooltip: 'اقرا الرسايل دلوقتي',
+              tooltip: tr('اقرا الرسايل دلوقتي'),
               onPressed: _scanning ? null : () => _scan(),
               icon: _scanning
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
@@ -95,28 +96,25 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
               padding: const EdgeInsets.only(bottom: 32),
               children: [
                 if (!st.supported)
-                  const _Info(
+                  _Info(
                     icon: Icons.sms_failed_outlined,
-                    text: 'قراءة رسايل البنوك متاحة في نسخة أندرويد اللي بتتحمل من موقعنا. '
-                        'نسخة Google Play وآيفون مش مسموح لها تقرا الرسايل.',
+                    text: tr('قراءة رسايل البنوك متاحة في نسخة أندرويد اللي بتتحمل من موقعنا. نسخة Google Play وآيفون مش مسموح لها تقرا الرسايل.'),
                   )
                 else if (!st.granted)
                   _Info(
                     icon: Icons.sms_outlined,
-                    text: 'اسمح للتطبيق يقرا الرسايل عشان يطلّع عمليات البنك لوحده. '
-                        'الرسايل بتتقري على موبايلك بس ومبتطلعش منه.',
-                    action: FilledButton(onPressed: () => _scan(), child: const Text('اسمح بقراءة الرسايل')),
+                    text: tr('اسمح للتطبيق يقرا الرسايل عشان يطلّع عمليات البنك لوحده. الرسايل بتتقري على موبايلك بس ومبتطلعش منه.'),
+                    action: FilledButton(onPressed: () => _scan(), child: Text(tr('اسمح بقراءة الرسايل'))),
                   )
                 else
-                  const _Info(
+                  _Info(
                     icon: Icons.credit_card,
-                    text: 'التطبيق بيطابق آخر 4 أرقام في الرسالة مع الحساب. '
-                        'اكتبهم في "تعديل الحساب"، أو أول ما تأكد عملية من كارت جديد هنربطه لك.',
+                    text: tr('التطبيق بيطابق آخر 4 أرقام في الرسالة مع الحساب. اكتبهم في "تعديل الحساب"، أو أول ما تأكد عملية من كارت جديد هنربطه لك.'),
                   ),
                 if (items.isEmpty && st.granted)
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.all(32),
-                    child: Center(child: Text('مفيش عمليات مستنية تأكيد')),
+                    child: Center(child: Text(tr('مفيش عمليات مستنية تأكيد'))),
                   ),
                 for (final i in items) _ImportTile(i, s),
               ],
@@ -166,16 +164,16 @@ class _ImportTile extends StatelessWidget {
         leading: IconBadge(icon: i.isDebit ? Icons.arrow_upward : Icons.arrow_downward, color: color),
         title: Text(i.merchant ?? i.bank ?? i.sender),
         subtitle: Text([
-          account?.name ?? (i.last4 != null ? 'كارت ${i.last4} مش متربط بحساب' : 'اختار الحساب'),
-          DateFormat('d MMM • h:mm a', 'ar').format(i.receivedAt),
+          account?.name ?? (i.last4 != null ? tr('كارت {0} مش متربط بحساب', [i.last4]) : tr('اختار الحساب')),
+          DateFormat('d MMM • h:mm a', lc).format(i.receivedAt),
         ].join(' • ')),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('${i.isDebit ? '-' : '+'} ${s.fmt(i.amount)}',
+            Text(s.fmt(i.amount, sign: i.isDebit ? '-' : '+'),
                 style: TextStyle(fontWeight: FontWeight.bold, color: color)),
             IconButton(
-              tooltip: 'تجاهل',
+              tooltip: tr('تجاهل'),
               icon: const Icon(Icons.close),
               onPressed: () => s.run((r) => r.ignoreImport(i.id)),
             ),

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../billing/billing.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
+import '../../l10n/l10n.dart';
 
 /// روابط الشروط وسياسة الخصوصية (مطلوبة من Apple و Google لأي اشتراك متجدد).
 const termsUrl = String.fromEnvironment('TERMS_URL', defaultValue: 'https://example.com/wallit/terms');
@@ -41,10 +42,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
       setState(() {
         _plans = plans;
         _selected = plans.isEmpty ? null : plans.first;
-        _error = billing.available ? (plans.isEmpty ? 'لا توجد باقات متاحة الآن' : null) : 'الاشتراكات غير مفعلة في هذه النسخة';
+        _error = billing.available ? (plans.isEmpty ? tr('لا توجد باقات متاحة الآن') : null) : tr('الاشتراكات غير مفعلة في هذه النسخة');
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'تعذر تحميل الباقات. تأكد من الاتصال بالإنترنت.');
+      if (mounted) setState(() => _error = tr('تعذر تحميل الباقات. تأكد من الاتصال بالإنترنت.'));
     }
   }
 
@@ -57,9 +58,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
     setState(() => _busy = false);
     if (r == PurchaseOutcome.success) {
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تفعيل اشتراكك. شكراً لك!')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('تم تفعيل اشتراكك. شكراً لك!'))));
     } else if (r == PurchaseOutcome.failed) {
-      setState(() => _error = 'لم تتم العملية. حاول مرة أخرى.');
+      setState(() => _error = tr('لم تتم العملية. حاول مرة أخرى.'));
     }
   }
 
@@ -71,7 +72,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
     if (ok) {
       Navigator.pop(context);
     } else {
-      setState(() => _error = 'لا يوجد اشتراك سابق على هذا الحساب');
+      setState(() => _error = tr('لا يوجد اشتراك سابق على هذا الحساب'));
     }
   }
 
@@ -101,7 +102,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     const Icon(Icons.workspace_premium, size: 64, color: Color(0xFFFCD34D)),
                     const SizedBox(height: 12),
                     Text(
-                      s.billing.isPremium ? 'أنت مشترك في WaLLIt Premium' : 'WaLLIt Premium',
+                      s.billing.isPremium ? tr('أنت مشترك في WaLLIt Premium') : 'WaLLIt Premium',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
                     ),
@@ -109,18 +110,18 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     Text(
                       s.billing.isPremium
                           ? _status(s.billing)
-                          : 'تحكم كامل في فلوسك: حسابات، ميزانيات، تقارير، ونسخ احتياطي',
+                          : tr('تحكم كامل في فلوسك: حسابات، ميزانيات، تقارير، ونسخ احتياطي'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white70),
                     ),
                     const SizedBox(height: 24),
-                    for (final (icon, text) in const [
-                      (Icons.account_balance_wallet_outlined, 'حسابات وحركات وتحويلات بلا حدود'),
-                      (Icons.donut_large, 'ميزانيات شهرية بتنبيهات'),
-                      (Icons.bar_chart, 'تقارير ومقارنات شهرية'),
-                      (Icons.palette_outlined, 'أكثر من 300 أيقونة وألوان بلا حدود'),
-                      (Icons.cloud_upload_outlined, 'نسخ احتياطي وتصدير Excel'),
-                      (Icons.fingerprint, 'قفل بالبصمة والوجه'),
+                    for (final (icon, text) in [
+                      (Icons.account_balance_wallet_outlined, tr('حسابات وحركات وتحويلات بلا حدود')),
+                      (Icons.donut_large, tr('ميزانيات شهرية بتنبيهات')),
+                      (Icons.bar_chart, tr('تقارير ومقارنات شهرية')),
+                      (Icons.palette_outlined, tr('أكثر من 300 أيقونة وألوان بلا حدود')),
+                      (Icons.cloud_upload_outlined, tr('نسخ احتياطي وتصدير Excel')),
+                      (Icons.fingerprint, tr('قفل بالبصمة والوجه')),
                     ])
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -162,16 +163,15 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         onPressed: plan == null || _busy ? null : _buy,
                         child: _busy
                             ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                            : Text(trial != null ? 'ابدأ $trial أيام مجاناً' : 'اشترك الآن'),
+                            : Text(trial != null ? tr('ابدأ {0} أيام مجاناً', [trial]) : tr('اشترك الآن')),
                       ),
                       if (plan != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(
                             trial != null
-                                ? 'مجاناً لمدة $trial أيام، ثم ${plan.priceString} ${plan.annual ? 'سنوياً' : 'شهرياً'} '
-                                    'بتجديد تلقائي. ألغِ في أي وقت من إعدادات المتجر قبل نهاية التجربة ولن يُخصم شيء.'
-                                : '${plan.priceString} ${plan.annual ? 'سنوياً' : 'شهرياً'} بتجديد تلقائي. ألغِ في أي وقت من إعدادات المتجر.',
+                                ? tr('مجاناً لمدة {0} أيام، ثم {1} {2} بتجديد تلقائي. ألغِ في أي وقت من إعدادات المتجر قبل نهاية التجربة ولن يُخصم شيء.', [trial, plan.priceString, plan.annual ? tr('سنوياً') : tr('شهرياً')])
+                                : tr('{0} {1} بتجديد تلقائي. ألغِ في أي وقت من إعدادات المتجر.', [plan.priceString, plan.annual ? tr('سنوياً') : tr('شهرياً')]),
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: Colors.white70, fontSize: 12),
                           ),
@@ -186,15 +186,15 @@ class _PaywallScreenState extends State<PaywallScreen> {
                   children: [
                     TextButton(
                       onPressed: _busy ? null : _restore,
-                      child: const Text('استرجاع المشتريات', style: TextStyle(color: Colors.white)),
+                      child: Text(tr('استرجاع المشتريات'), style: TextStyle(color: Colors.white)),
                     ),
                     TextButton(
                       onPressed: () => launchUrl(Uri.parse(termsUrl)),
-                      child: const Text('الشروط', style: TextStyle(color: Colors.white70)),
+                      child: Text(tr('الشروط'), style: TextStyle(color: Colors.white70)),
                     ),
                     TextButton(
                       onPressed: () => launchUrl(Uri.parse(privacyUrl)),
-                      child: const Text('الخصوصية', style: TextStyle(color: Colors.white70)),
+                      child: Text(tr('الخصوصية'), style: TextStyle(color: Colors.white70)),
                     ),
                   ],
                 ),
@@ -208,9 +208,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
   static String _status(Billing b) {
     final d = b.expiresAt;
-    final when = d == null ? '' : DateFormat('d MMMM yyyy', 'ar').format(d);
-    if (b.inTrial) return d == null ? 'أنت في فترة التجربة المجانية' : 'تجربتك المجانية تنتهي $when';
-    return d == null ? 'اشتراكك فعّال' : 'اشتراكك فعّال ويتجدد $when';
+    final when = d == null ? '' : DateFormat('d MMMM yyyy', lc).format(d);
+    if (b.inTrial) return d == null ? tr('أنت في فترة التجربة المجانية') : tr('تجربتك المجانية تنتهي {0}', [when]);
+    return d == null ? tr('اشتراكك فعّال') : tr('اشتراكك فعّال ويتجدد {0}', [when]);
   }
 }
 
@@ -242,10 +242,10 @@ class _PlanCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(plan.annual ? 'سنوي' : 'شهري',
+                      Text(plan.annual ? tr('سنوي') : tr('شهري'),
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                       if (plan.trialDays != null)
-                        Text('${plan.trialDays} أيام مجاناً', style: const TextStyle(color: Color(0xFFFCD34D))),
+                        Text(tr('{0} أيام مجاناً', [plan.trialDays]), style: const TextStyle(color: Color(0xFFFCD34D))),
                     ],
                   ),
                 ),
