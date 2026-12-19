@@ -437,8 +437,8 @@ class FinanceRepository {
     ];
   }
 
-  /// إجمالي الدخل والمصروف لعدة فترات (للتقارير).
-  Future<List<MonthTotals>> monthlyTotals(List<FinancialPeriod> periods) async {
+  /// إجمالي الدخل والمصروف لعدة فترات (للتقارير)، لكل الحسابات أو لحساب واحد [accountId].
+  Future<List<MonthTotals>> monthlyTotals(List<FinancialPeriod> periods, {int? accountId}) async {
     final out = <MonthTotals>[];
     for (final p in periods) {
       final r = await _db.rawQuery('''
@@ -446,10 +446,27 @@ class FinanceRepository {
           COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS inc,
           COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS exp
         FROM transactions WHERE date BETWEEN ? AND ?
-      ''', [dateKey(p.start), dateKey(p.end)]);
+        ${accountId != null ? 'AND account_id = ?' : ''}
+      ''', [dateKey(p.start), dateKey(p.end), ?accountId]);
       out.add(MonthTotals(p, r.first['inc'] as int, r.first['exp'] as int));
     }
     return out;
+  }
+
+  /// إجمالي كل فئة من نوع [type] ('expense' أو 'income') في الفترة، الأكبر الأول.
+  /// لحساب واحد لو اتحدد [accountId]، وإلا لكل الحسابات. التحويلات بين الحسابات مش داخلة.
+  Future<List<CategoryTotal>> categoryTotals(FinancialPeriod period, String type, {int? accountId}) async {
+    final rows = await _db.rawQuery('''
+      SELECT COALESCE(c.id, 0) AS id, COALESCE(c.name, '') AS name, COALESCE(c.icon, 'other') AS icon,
+        COALESCE(c.color, 4285887861) AS color, SUM(t.amount) AS total
+      FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+      WHERE t.type = ? AND t.date BETWEEN ? AND ?
+      ${accountId != null ? 'AND t.account_id = ?' : ''}
+      GROUP BY c.id ORDER BY total DESC
+    ''', [type, dateKey(period.start), dateKey(period.end), ?accountId]);
+    return rows
+        .map((r) => CategoryTotal(r['id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int, r['total'] as int))
+        .toList();
   }
 
   /// ملف CSV يفتح في Excel مباشرة (UTF-8 مع BOM) لكل الحركات في الفترة.
