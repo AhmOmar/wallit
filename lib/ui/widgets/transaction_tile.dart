@@ -36,7 +36,9 @@ class TransactionTile extends StatelessWidget {
     } else {
       sign = switch (t.type) { TxType.income => 1, TxType.transfer => 0, _ => -1 };
     }
-    final amountColor = sign > 0 ? AppColors.income : (sign < 0 ? scheme.error : scheme.primary);
+    // داخل صفحة الحساب الموجب بالأخضر الغامق.
+    final incomeColor = accountId != null ? AppColors.positive : AppColors.income;
+    final amountColor = sign > 0 ? incomeColor : (sign < 0 ? scheme.error : scheme.primary);
     final prefix = sign > 0 ? '+ ' : (sign < 0 ? '- ' : '');
 
     final color = isTransfer ? scheme.primary : Color(t.itemColor ?? t.categoryColor ?? 0xFF757575);

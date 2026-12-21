@@ -242,10 +242,10 @@ class _HeroCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(s.fmt(s.netWorth),
                 style: t.headlineLarge
-                    ?.copyWith(color: AppColors.amount(s.netWorth, Colors.white, true), fontWeight: FontWeight.w800)),
+                    ?.copyWith(color: AppColors.amount(s.netWorth, Colors.white), fontWeight: FontWeight.w800)),
           ),
           Text(tr('في الحسابات: {0}', [s.fmt(s.totalBalance)]),
-              style: t.bodySmall?.copyWith(color: AppColors.amount(s.totalBalance, Colors.white70, true))),
+              style: t.bodySmall?.copyWith(color: AppColors.amount(s.totalBalance, Colors.white70))),
           if (s.totalOwed > 0)
             Text(tr('مستحق لتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
                 style: t.bodySmall?.copyWith(color: Colors.white70)),
@@ -334,7 +334,7 @@ class _AccountCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(s.fmt(balance),
                     style: TextStyle(
-                        color: AppColors.amount(balance, Colors.white, true), fontSize: 20, fontWeight: FontWeight.w800)),
+                        color: AppColors.amount(balance, Colors.white), fontSize: 20, fontWeight: FontWeight.w800)),
               ),
               Text(accountTypeNames[a.type] ?? '', style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],

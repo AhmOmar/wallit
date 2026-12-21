@@ -250,7 +250,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(child: _MiniStat(tr('وارد'), s.fmt(totalIn), AppColors.income)),
+                            Expanded(child: _MiniStat(tr('وارد'), s.fmt(totalIn), AppColors.positive)),
                             Expanded(child: _MiniStat(tr('صادر'), s.fmt(totalOut), Theme.of(context).colorScheme.error)),
                             Expanded(child: _MiniStat(tr('رصيد افتتاحي'), s.fmt(account.openingBalance), AppColors.amount(account.openingBalance))),
                           ],
