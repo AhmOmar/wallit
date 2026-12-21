@@ -5,6 +5,7 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
+import '../widgets/amount_badge.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../widgets/day_card.dart';
@@ -59,10 +60,10 @@ class AccountsScreen extends StatelessWidget {
               const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
+                child: AmountBadge(
                   s.fmt(s.totalBalance),
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(color: AppColors.amount(s.totalBalance, Colors.white, true), fontWeight: FontWeight.w800),
+                  s.totalBalance,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               Text(tr('{0} حساب', [s.accounts.length]), style: const TextStyle(color: Colors.white70)),
@@ -113,7 +114,10 @@ class _BalanceText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.read<AppState>();
-    final style = TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: balance < 0 ? errorColor : null);
+    final style = TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: balance < 0 ? errorColor : (balance > 0 ? AppColors.positive : null));
     if (!account.isLiability || balance > 0) return Text(s.fmt(balance), style: style);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -245,14 +249,16 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           s.fmt(account.isLiability && balance <= 0 ? -balance : balance),
                           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                               fontWeight: FontWeight.bold,
-                              color: AppColors.amount(account.isLiability && balance <= 0 ? -balance : balance)),
+                              color: account.isLiability && balance <= 0
+                                  ? AppColors.amount(-balance)
+                                  : AppColors.amount(balance, balance > 0 ? AppColors.positive : null)),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(child: _MiniStat(tr('وارد'), s.fmt(totalIn), AppColors.positive)),
                             Expanded(child: _MiniStat(tr('صادر'), s.fmt(totalOut), Theme.of(context).colorScheme.error)),
-                            Expanded(child: _MiniStat(tr('رصيد افتتاحي'), s.fmt(account.openingBalance), AppColors.amount(account.openingBalance))),
+                            Expanded(child: _MiniStat(tr('رصيد افتتاحي'), s.fmt(account.openingBalance), AppColors.amount(account.openingBalance, account.openingBalance > 0 ? AppColors.positive : null))),
                           ],
                         ),
                       ],
