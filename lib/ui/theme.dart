@@ -13,6 +13,9 @@ class AppColors {
   static const negative = Color(0xFFE11D48);
   static const negativeOnDark = Color(0xFFFFA3B1);
 
+  /// أخضر غامق للأرقام الموجبة في صفحة الحسابات بدل الأخضر الفاقع.
+  static const positive = Color(0xFF047857);
+
   /// اللون اللي يتكتب بيه مبلغ: أحمر لو سالب، وإلا [color].
   static Color? amount(int value, [Color? color, bool onDark = false]) =>
       value < 0 ? (onDark ? negativeOnDark : negative) : color;

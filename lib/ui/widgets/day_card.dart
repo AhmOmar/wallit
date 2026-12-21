@@ -84,7 +84,7 @@ class DayCard extends StatelessWidget {
                 if (dayIn > 0)
                   Text(
                     s.fmt(dayIn, sign: '+'),
-                    style: theme.textTheme.labelMedium?.copyWith(color: AppColors.income, fontWeight: FontWeight.bold),
+                    style: theme.textTheme.labelMedium?.copyWith(color: accountId != null ? AppColors.positive : AppColors.income, fontWeight: FontWeight.bold),
                   ),
                 if (dayIn > 0 && dayOut > 0) const SizedBox(width: 10),
                 if (dayOut > 0)
