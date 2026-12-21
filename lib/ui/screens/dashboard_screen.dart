@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
+import '../widgets/amount_badge.dart';
 import '../widgets/icons.dart';
 import '../widgets/period_header.dart';
 import '../widgets/transaction_tile.dart';
@@ -237,15 +238,14 @@ class _HeroCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(tr('صافي الثروة'), style: t.labelLarge?.copyWith(color: Colors.white70)),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(s.fmt(s.netWorth),
-                style: t.headlineLarge
-                    ?.copyWith(color: AppColors.amount(s.netWorth, Colors.white), fontWeight: FontWeight.w800)),
+            child: AmountBadge(s.fmt(s.netWorth), s.netWorth,
+                style: t.headlineLarge?.copyWith(fontWeight: FontWeight.w800)),
           ),
-          Text(tr('في الحسابات: {0}', [s.fmt(s.totalBalance)]),
-              style: t.bodySmall?.copyWith(color: AppColors.amount(s.totalBalance, Colors.white70))),
+          const SizedBox(height: 6),
+          Text(tr('في الحسابات: {0}', [s.fmt(s.totalBalance)]), style: t.bodySmall?.copyWith(color: Colors.white70)),
           if (s.totalOwed > 0)
             Text(tr('مستحق لتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
                 style: t.bodySmall?.copyWith(color: Colors.white70)),
@@ -332,9 +332,8 @@ class _AccountCard extends StatelessWidget {
               const Spacer(),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(s.fmt(balance),
-                    style: TextStyle(
-                        color: AppColors.amount(balance, Colors.white), fontSize: 20, fontWeight: FontWeight.w800)),
+                child: AmountBadge(s.fmt(balance), balance,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
               Text(accountTypeNames[a.type] ?? '', style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
