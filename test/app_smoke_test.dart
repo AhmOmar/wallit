@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart' show Key, Scrollable;
+import 'package:material_ui/material_ui.dart' show BackButton, Key, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
@@ -33,14 +33,25 @@ void main() {
     await tester.tap(find.text('سبتمبر ٢٠٢٦'));
     await tester.pumpAndSettle();
     expect(state.period.nameMonth, DateTime(2026, 9));
-    expect(find.text('حركة جديدة'), findsOneWidget);
+    expect(find.byTooltip('حركة جديدة'), findsOneWidget);
 
     await tester.tap(find.text('الحركات'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الفواتير'));
+    expect(find.text('سجل الحركات'), findsOneWidget);
+    await tester.tap(find.text('الميزانيات'));
+    await tester.pumpAndSettle();
+    expect(find.text('ميزانية جديدة'), findsOneWidget);
+    await tester.tap(find.text('الحسابات'));
+    await tester.pumpAndSettle();
+    expect(find.text('إجمالي الأرصدة'), findsOneWidget);
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('الفواتير'));
     await tester.pumpAndSettle();
     expect(find.text('الفواتير والالتزامات'), findsOneWidget);
-    await tester.tap(find.text('المزيد'));
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('المزيد'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('يوم بداية الشهر المالي'), 200,
         scrollable: find.byType(Scrollable).first);

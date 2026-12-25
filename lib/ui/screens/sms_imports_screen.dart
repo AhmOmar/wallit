@@ -5,7 +5,7 @@ import 'package:provider/provider.dart';
 import '../../data/models.dart';
 import '../../services/sms_inbox.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../widgets/icon_picker.dart';
 import 'add_transaction_screen.dart';
 import '../../l10n/l10n.dart';
@@ -157,7 +157,7 @@ class _ImportTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final account = s.accountById(i.accountId);
-    final color = i.isDebit ? AppColors.expense : AppColors.income;
+    final color = i.isDebit ? LookTheme.of(context).negative : LookTheme.of(context).positive;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: ListTile(
@@ -190,7 +190,10 @@ Future<void> openSmsImport(BuildContext context, SmsImport i) async {
   final s = context.read<AppState>();
   if (!s.ensurePremium()) return;
   final account = s.accountById(i.accountId);
-  final suggestion = await s.repo.suggestionFor(i.merchant);
+  // اقتراح فئة مصروف ميتطبقش على رسالة إضافة، والعكس (مثلاً رجوع فلوس من محل).
+  final found = await s.repo.suggestionFor(i.merchant);
+  final suggestion =
+      s.categoryById(found?.categoryId)?.type == (i.isDebit ? 'expense' : 'income') ? found : null;
   final isAtm = RegExp(r'\bATM\b|سحب نقد|سحب من ماكينة|ماكينة الصراف', caseSensitive: false).hasMatch(i.body);
   final cash = s.accounts.where((a) => a.type == 'cash').firstOrNull;
 

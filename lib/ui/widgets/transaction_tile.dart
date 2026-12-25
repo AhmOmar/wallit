@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../data/models.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import 'icon_picker.dart';
 import 'icons.dart';
 import '../../l10n/l10n.dart';
@@ -36,9 +36,7 @@ class TransactionTile extends StatelessWidget {
     } else {
       sign = switch (t.type) { TxType.income => 1, TxType.transfer => 0, _ => -1 };
     }
-    // داخل صفحة الحساب الموجب بالأخضر الغامق.
-    final incomeColor = accountId != null ? AppColors.positive : AppColors.income;
-    final amountColor = sign > 0 ? incomeColor : (sign < 0 ? scheme.error : scheme.primary);
+    final amountColor = sign > 0 ? LookTheme.of(context).positive : (sign < 0 ? scheme.error : scheme.primary);
     final prefix = sign > 0 ? '+ ' : (sign < 0 ? '- ' : '');
 
     final color = isTransfer ? scheme.primary : Color(t.itemColor ?? t.categoryColor ?? 0xFF757575);
@@ -104,7 +102,7 @@ class TransactionTile extends StatelessWidget {
                               style: textTheme.bodySmall?.copyWith(color: muted),
                             ),
                           if (runningBalance != null)
-                            Text(s.fmt(runningBalance!), style: textTheme.bodySmall?.copyWith(color: AppColors.amount(runningBalance!, muted))),
+                            Text(s.fmt(runningBalance!), style: textTheme.bodySmall?.copyWith(color: LookTheme.of(context).amount(runningBalance!, muted))),
                         ],
                       ),
                     ],

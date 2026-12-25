@@ -194,7 +194,7 @@ void main() {
     await tester.tap(find.text('الحركات'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(DayCard), findsNWidgets(now.month == yesterday.month ? 2 : 1));
+    expect(find.byType(DayHeader), findsNWidgets(now.month == yesterday.month ? 2 : 1));
     expect(find.textContaining('اليوم •'), findsOneWidget);
     // مرة في رأس الكارت ومرة في سطر الحركة نفسها.
     expect(find.text(state.fmt(250000, sign: '+')), findsNWidgets(2));

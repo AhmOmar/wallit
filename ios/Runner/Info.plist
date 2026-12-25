@@ -9,7 +9,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>لتصوير الإيصال وتسجيل العملية منه</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>لاختيار صورة إيصال وتسجيل العملية منها</string>
+	<string>لاختيار صورة إيصال لتسجيل العملية منها، أو صورة لخلفية التطبيق</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>لحماية بياناتك المالية بقفل التطبيق بالوجه</string>
 	<key>CFBundleDisplayName</key>

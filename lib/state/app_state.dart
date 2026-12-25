@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
+
+import '../core/look.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../data/finance_repository.dart';
@@ -64,10 +68,21 @@ class AppState extends ChangeNotifier {
   List<RecurringSuggestion> recurring = [];
   bool loading = true;
 
+  /// صورة الخلفية. بتتقري مرة عند الفتح ولما تتغير، مش في كل تحديث.
+  Uint8List? wallpaper;
+
+  /// آخر 6 شهور (أو أقل) لحد الفترة المختارة، لأعمدة الرئيسية.
+  List<MonthTotals> recentMonths = [];
+
+  /// مصروف نفس عدد الأيام من الفترة اللي فاتت. null لو مفيش فترة قبلها أو مفيهاش مصروف.
+  int? previousExpense;
+  List<BudgetSuggestion> budgetSuggestions = [];
+
   Future<void> init() async {
     settings = await repo.getSettings();
     period = _currentPeriod(settings.monthStartDay);
     await repo.generateReminders();
+    wallpaper = await repo.getWallpaper();
     await refresh();
   }
 
@@ -84,8 +99,46 @@ class AppState extends ChangeNotifier {
     openReminders = await repo.getOpenReminders();
     pendingImports = await repo.pendingImportCount();
     recurring = await repo.recurringSuggestions();
+    await _loadComparison();
+    budgetSuggestions = await repo.budgetSuggestions(period, settings.monthStartDay);
     loading = false;
     notifyListeners();
+  }
+
+  Future<void> _loadComparison() async {
+    final day = settings.monthStartDay;
+    final first = FinancialPeriod.first(day);
+    final all = [period];
+    while (all.length < 6 && all.first.start.isAfter(first.start)) {
+      all.insert(0, all.first.previous(day));
+    }
+    recentMonths = await repo.monthlyTotals(all);
+    previousExpense = null;
+    if (all.length < 2) return;
+    var prev = all[all.length - 2];
+    final now = DateTime.now();
+    if (period.contains(now)) {
+      // الشهر لسه مخلصش: نقارن بنفس عدد الأيام من الشهر اللي فات.
+      final days = DateTime.utc(now.year, now.month, now.day)
+          .difference(DateTime.utc(period.start.year, period.start.month, period.start.day))
+          .inDays;
+      final end = DateTime(prev.start.year, prev.start.month, prev.start.day + days);
+      if (end.isBefore(prev.end)) prev = FinancialPeriod(prev.start, end);
+    }
+    final e = (await repo.monthlyTotals([prev])).first.expense;
+    if (e > 0) previousExpense = e;
+  }
+
+  Future<void> setLook(Look look) async {
+    await repo.updateSettings(look: look);
+    await refresh();
+  }
+
+  /// يحفظ صورة الخلفية ويختار شكل "صورة".
+  Future<void> setWallpaper(Uint8List bytes) async {
+    await repo.setWallpaper(bytes);
+    wallpaper = bytes;
+    await setLook(settings.look.copyWith(shape: LookShape.photo));
   }
 
   String fmt(int minor, {String? sign}) => Money.format(minor, settings.currencyCode, sign: sign);

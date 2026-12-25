@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
 /// يطلب البصمة أو الوجه (أو رمز الهاتف) عند فتح التطبيق، وبعد الرجوع له لو غاب أكثر من دقيقة.
@@ -69,7 +69,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     if (!_locked) return widget.child;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.heroGradient),
+        decoration: BoxDecoration(gradient: LookTheme.of(context).hero),
         child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

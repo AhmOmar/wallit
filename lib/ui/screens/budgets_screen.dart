@@ -4,33 +4,54 @@ import 'package:provider/provider.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
+import '../widgets/motion.dart';
+import '../widgets/wallpaper.dart';
 import '../widgets/period_header.dart';
 import '../../l10n/l10n.dart';
+import 'home_shell.dart';
 
-Color budgetColor(BudgetStatus b) =>
-    b.isOver ? AppColors.expense : (b.isNear ? const Color(0xFFF59E0B) : AppColors.income);
+Color budgetColor(BuildContext context, BudgetStatus b) {
+  final t = LookTheme.of(context);
+  return b.isOver ? t.negative : (b.isNear ? t.warning : t.positive);
+}
+
+enum _Status { all, under, near, over }
 
 /// الميزانيات الشهرية: حد أقصى لفئة مصروف أو لبند أو أكثر منها، مع شريط تقدم وتنبيه عند 80% و 100%.
-class BudgetsScreen extends StatelessWidget {
+class BudgetsScreen extends StatefulWidget {
   const BudgetsScreen({super.key});
+
+  @override
+  State<BudgetsScreen> createState() => _BudgetsScreenState();
+}
+
+class _BudgetsScreenState extends State<BudgetsScreen> {
+  _Status _status = _Status.all;
+
+  static _Status _of(BudgetStatus b) => b.isOver ? _Status.over : (b.isNear ? _Status.near : _Status.under);
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final totalLimit = s.budgets.fold(0, (a, b) => a + b.limit);
-    final totalSpent = s.budgets.fold(0, (a, b) => a + b.spent);
+    final shown = s.budgets.where((b) => _status == _Status.all || _of(b) == _status).toList();
+    int count(_Status st) => st == _Status.all ? s.budgets.length : s.budgets.where((b) => _of(b) == st).length;
     return Scaffold(
-      appBar: AppBar(title: Text(tr('الميزانيات'))),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showBudgetForm(context),
-        icon: const Icon(Icons.add),
-        label: Text(tr('ميزانية جديدة')),
+      appBar: AppBar(
+        title: Text(tr('الميزانيات')),
+        actions: [
+          TextButton.icon(
+            onPressed: () => showBudgetForm(context),
+            icon: const Icon(Icons.add),
+            label: Text(tr('ميزانية جديدة')),
+          ),
+          const SizedBox(width: 8),
+        ],
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 96),
+        padding: const EdgeInsets.only(bottom: 24),
         children: [
           const PeriodHeader(),
           if (s.budgets.isEmpty)
@@ -39,38 +60,45 @@ class BudgetsScreen extends StatelessWidget {
               child: Text(tr('حدد ميزانية شهرية لأي فئة مصروف أو لبنود منها، وهننبهك لما تقرب من الحد.'), textAlign: TextAlign.center),
             )
           else ...[
-            Card(
-              margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: _BudgetBar(
-                  title: tr('إجمالي الميزانيات'),
-                  spent: totalSpent,
-                  limit: totalLimit,
-                  color: totalSpent > totalLimit ? AppColors.expense : Theme.of(context).colorScheme.primary,
-                ),
+            _GaugeCard(s),
+            SizedBox(
+              height: 52,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                children: [
+                  for (final (st, label) in [
+                    (_Status.all, tr('الكل')),
+                    (_Status.under, tr('تحت الحد')),
+                    (_Status.near, tr('قرّب')),
+                    (_Status.over, tr('عدّى')),
+                  ])
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: ChoiceChip(
+                        showCheckmark: false,
+                        label: Text('$label (${count(st)})'),
+                        selected: _status == st,
+                        onSelected: (_) => setState(() => _status = st),
+                      ),
+                    ),
+                ],
               ),
             ),
-            for (final b in s.budgets)
-              Card(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => showBudgetForm(context, existing: b),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        IconBadge(icon: iconFor(b.icon), color: Color(b.color)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _BudgetBar(title: b.name, spent: b.spent, limit: b.limit, color: budgetColor(b)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(tr('مفيش ميزانيات هنا'), textAlign: TextAlign.center),
               ),
+            for (final (i, b) in shown.indexed) Rise(key: ValueKey(b.id), index: i, child: _BudgetCard(b)),
+          ],
+          if (s.budgetSuggestions.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 6),
+              child: Text(tr('ميزانيات مقترحة من صرفك'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            ),
+            for (final b in s.budgetSuggestions) _SuggestionCard(b),
           ],
         ],
       ),
@@ -78,50 +106,176 @@ class BudgetsScreen extends StatelessWidget {
   }
 }
 
-class _BudgetBar extends StatelessWidget {
-  const _BudgetBar({required this.title, required this.spent, required this.limit, required this.color});
-  final String title;
-  final int spent;
-  final int limit;
-  final Color color;
+/// المتبقي من كل الميزانيات في عداد نص دايرة.
+class _GaugeCard extends StatelessWidget {
+  const _GaugeCard(this.s);
+  final AppState s;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = LookTheme.of(context);
+    final text = Theme.of(context).textTheme;
+    final limit = s.budgets.fold(0, (a, b) => a + b.limit);
+    final spent = s.budgets.fold(0, (a, b) => a + b.spent);
+    final left = limit - spent;
+    final ratio = limit == 0 ? 0.0 : spent / limit;
+    final now = DateTime.now();
+    final end = s.period.end;
+    final days = s.period.contains(now)
+        ? DateTime.utc(end.year, end.month, end.day).difference(DateTime.utc(now.year, now.month, now.day)).inDays + 1
+        : null;
+    Widget stat(String label, Widget value) => Expanded(
+          child: Column(children: [
+            Text(label, style: text.labelMedium, textAlign: TextAlign.center),
+            const SizedBox(height: 2),
+            value,
+          ]),
+        );
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+        child: Column(
+          children: [
+            HalfGauge(
+              ratio: ratio,
+              color: left < 0 ? t.negative : (ratio >= 0.8 ? t.warning : t.accent),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(42, 0, 42, 0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(left < 0 ? tr('عدّيت بـ') : tr('المتبقي'), style: text.labelMedium),
+                    MoneyText(left.abs(), size: 26, color: left < 0 ? t.negative : null),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                stat(tr('إجمالي الميزانيات'), MoneyText(limit)),
+                stat(tr('المصروف منها'), MoneyText(spent)),
+                if (days != null)
+                  stat(tr('باقي على نهاية الشهر'),
+                      Text(tr('{0} يوم', [days]), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BudgetCard extends StatelessWidget {
+  const _BudgetCard(this.b);
+  final BudgetStatus b;
 
   @override
   Widget build(BuildContext context) {
     final s = context.read<AppState>();
-    final ratio = limit == 0 ? 0.0 : spent / limit;
-    final left = limit - spent;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    final color = budgetColor(context, b);
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showBudgetForm(context, existing: b),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              IconBadge(icon: iconFor(b.icon), color: Color(b.color)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(b.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                          decoration:
+                              BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+                          child: Text(
+                            b.isOver
+                                ? tr('عدّى الحد')
+                                : tr('متبقي {0}', [s.fmt(b.remaining)]),
+                            style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    GrowBar(ratio: b.ratio, color: color, height: 9),
+                    const SizedBox(height: 6),
+                    Text(
+                      b.isOver
+                          ? tr('تجاوزت الميزانية بـ {0}', [s.fmt(-b.remaining)])
+                          : tr('صرفت {0} من {1}', [s.fmt(b.spent), s.fmt(b.limit)]),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: b.isOver ? color : null),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SuggestionCard extends StatelessWidget {
+  const _SuggestionCard(this.b);
+  final BudgetSuggestion b;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>();
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+        child: Column(
           children: [
-            Expanded(
-              child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Row(
+              children: [
+                IconBadge(icon: iconFor(b.category.icon), color: Color(b.category.color)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(b.category.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(tr('حوالي {0} في الشهر، حسب متوسط صرفك', [s.fmt(b.amount)]),
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            Text(
-              '${(ratio * 100).round()}%',
-              style: TextStyle(color: color, fontWeight: FontWeight.w800),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => s.run((r) => r.dismissSuggestion(b.key)),
+                  child: Text(tr('لأ شكراً')),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(minimumSize: const Size(64, 40)),
+                  onPressed: () => s.run((r) => r.setBudget(b.category.id, b.amount)),
+                  child: Text(tr('اعملها ميزانية')),
+                ),
+              ],
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(
-            value: ratio.clamp(0.0, 1.0),
-            minHeight: 8,
-            color: color,
-            backgroundColor: color.withValues(alpha: 0.12),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          left >= 0
-              ? tr('صرفت {0} من {1} • متبقي {2}', [s.fmt(spent), s.fmt(limit), s.fmt(left)])
-              : tr('تجاوزت الميزانية بـ {0}', [s.fmt(-left)]),
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: left < 0 ? AppColors.expense : null),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -138,7 +292,7 @@ class BudgetsSummaryCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BudgetsScreen())),
+        onTap: () => HomeShellState.open(context, HomeShellState.budgets),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -148,7 +302,7 @@ class BudgetsSummaryCard extends StatelessWidget {
                   Expanded(
                     child: Text(tr('الميزانيات'), style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
-                  Icon(Icons.chevron_left),
+                  Icon(Icons.chevron_right),
                 ],
               ),
               const SizedBox(height: 4),
@@ -168,20 +322,12 @@ class BudgetsSummaryCard extends StatelessWidget {
                                 Expanded(child: Text(b.name)),
                                 Text(
                                   '${(b.ratio * 100).round()}%',
-                                  style: TextStyle(color: budgetColor(b), fontWeight: FontWeight.w700),
+                                  style: TextStyle(color: budgetColor(context, b), fontWeight: FontWeight.w700),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: LinearProgressIndicator(
-                                value: b.ratio.clamp(0.0, 1.0),
-                                minHeight: 6,
-                                color: budgetColor(b),
-                                backgroundColor: budgetColor(b).withValues(alpha: 0.12),
-                              ),
-                            ),
+                            GrowBar(ratio: b.ratio, color: budgetColor(context, b)),
                           ],
                         ),
                       ),

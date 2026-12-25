@@ -1,3 +1,4 @@
+import '../core/look.dart';
 import '../core/period.dart';
 
 enum TxType { income, expense, transfer, saving }
@@ -10,6 +11,7 @@ class AppSettings {
   final int? defaultAccountId;
   final bool onboardingDone;
   final bool appLock;
+  final Look look;
 
   const AppSettings({
     required this.currencyCode,
@@ -19,6 +21,7 @@ class AppSettings {
     required this.defaultAccountId,
     required this.onboardingDone,
     this.appLock = false,
+    this.look = const Look(),
   });
 
   factory AppSettings.fromMap(Map<String, Object?> m) => AppSettings(
@@ -29,6 +32,7 @@ class AppSettings {
         defaultAccountId: m['default_account_id'] as int?,
         onboardingDone: (m['onboarding_done'] as int) == 1,
         appLock: ((m['app_lock'] as int?) ?? 0) == 1,
+        look: Look.fromMap(m),
       );
 }
 
@@ -434,7 +438,10 @@ class CategoryTotal {
   final String icon;
   final int color;
   final int total;
-  const CategoryTotal(this.categoryId, this.name, this.icon, this.color, this.total);
+
+  /// عدد الحركات في الفئة.
+  final int count;
+  const CategoryTotal(this.categoryId, this.name, this.icon, this.color, this.total, {this.count = 0});
 }
 
 class PeriodSummary {
@@ -447,6 +454,24 @@ class PeriodSummary {
   const PeriodSummary(this.period, this.income, this.expense, this.saving, this.expenseByCategory, this.incomeByCategory);
 
   int get net => income - expense - saving;
+}
+
+/// ميزانية مقترحة من متوسط الصرف في الشهور اللي فاتت.
+class BudgetSuggestion {
+  final Category category;
+  final int amount;
+  const BudgetSuggestion(this.category, this.amount);
+
+  String get key => 'budget:${category.id}';
+}
+
+/// كل اللي اتغير بحذف حركة، عشان نقدر نرجّعها زي ما كانت.
+class DeletedTransaction {
+  final Map<String, Object?> row;
+  final List<Map<String, Object?>> reminders;
+  final List<int> importIds;
+  final Map<String, Object?>? goal;
+  const DeletedTransaction(this.row, this.reminders, this.importIds, this.goal);
 }
 
 class BudgetStatus {

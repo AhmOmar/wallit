@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:typed_data';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
@@ -12,6 +13,7 @@ import 'billing/billing.dart';
 import 'billing/direct_billing.dart';
 import 'billing/license.dart';
 import 'billing/revenuecat_billing.dart';
+import 'core/look.dart';
 import 'data/app_database.dart';
 import 'data/finance_repository.dart';
 import 'services/auto_backup.dart';
@@ -21,6 +23,7 @@ import 'ui/screens/home_shell.dart';
 import 'ui/screens/license_screen.dart';
 import 'ui/screens/lock_gate.dart';
 import 'ui/screens/paywall_screen.dart';
+import 'ui/look_theme.dart';
 import 'ui/theme.dart';
 
 /// مفاتيح RevenueCat العامة تُمرَّر وقت البناء:
@@ -87,6 +90,8 @@ class WallitApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode = context.select<AppState, String>((s) => s.settings.themeMode);
     final lang = context.select<AppState, String>((s) => s.language);
+    final look = context.select<AppState, Look>((s) => s.settings.look);
+    final photo = context.select<AppState, Uint8List?>((s) => s.wallpaper);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       title: 'WaLLIt',
@@ -100,9 +105,9 @@ class WallitApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: themeModeFrom(mode),
+      theme: buildTheme(LookTheme(look: look, dark: false, photo: photo)),
+      darkTheme: buildTheme(LookTheme(look: look, dark: true, photo: photo)),
+      themeMode: look.alwaysDark ? ThemeMode.dark : themeModeFrom(mode),
       home: const LicenseGate(child: LockGate(child: HomeShell())),
     );
   }

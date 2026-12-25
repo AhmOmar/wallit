@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../billing/billing.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
 /// روابط الشروط وسياسة الخصوصية (مطلوبة من Apple و Google لأي اشتراك متجدد).
@@ -84,7 +84,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
     final trial = plan?.trialDays;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.heroGradient),
+        decoration: BoxDecoration(gradient: LookTheme.of(context).hero),
         child: SafeArea(
           child: Column(
             children: [
@@ -158,7 +158,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       FilledButton(
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
-                          foregroundColor: AppColors.brandDeep,
+                          foregroundColor: LookTheme.of(context).palette.hero,
                         ),
                         onPressed: plan == null || _busy ? null : _buy,
                         child: _busy
