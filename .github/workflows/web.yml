@@ -1,0 +1,54 @@
+# نسخة الويب (PWA) على GitHub Pages: https://ahmomar.github.io/wallit/
+# محتاجة مرة واحدة بس: Settings > Pages > Source = GitHub Actions
+# بتتنشر مع كل push على main، أو يدوياً من تبويب Actions. على الـ PR بتتبني من غير نشر.
+name: Web app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: تثبيت الحزم
+        run: flutter pub get
+
+      - name: بناء نسخة الويب
+        run: tool/build_web.sh /wallit/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/web
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import 'bank_sms_parser.dart';
@@ -13,7 +14,7 @@ class SmsInbox {
   static const firstScanDays = 45;
 
   static Future<({bool supported, bool granted})> status() async {
-    if (!Platform.isAndroid) return (supported: false, granted: false);
+    if (kIsWeb || !Platform.isAndroid) return (supported: false, granted: false);
     try {
       final m = await _ch.invokeMapMethod<String, Object?>('status');
       return (supported: m?['supported'] == true, granted: m?['granted'] == true);

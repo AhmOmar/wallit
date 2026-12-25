@@ -462,4 +462,7 @@ const enStrings = <String, String>{
   'تعليم وشغل': 'Education & work',
   'ترفيه واشتراكات': 'Entertainment & subscriptions',
   'عائلة ومناسبات': 'Family & occasions',
+  'ثبّت WaLLIt على الآيفون': 'Install WaLLIt on your iPhone',
+  'من Safari اضغط مشاركة، وبعدها "إضافة إلى الشاشة الرئيسية". ثبّته قبل ما تسجل بياناتك، لأن التطبيق المثبت بيبدأ ببيانات منفصلة عن المتصفح.':
+      'In Safari, tap Share, then "Add to Home Screen". Install it before adding your data, because the installed app keeps its data separate from the browser.',
 };

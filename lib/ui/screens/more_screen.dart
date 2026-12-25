@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -39,7 +40,7 @@ class MoreScreen extends StatelessWidget {
               : tr('ابدأ تجربتك المجانية 7 أيام')),
           onTap: () => s.billing is DirectBilling ? openLicenseScreen(context) : openPaywall(context),
         ),
-        ListTile(
+        if (!kIsWeb) ListTile(
           leading: const IconBadge(icon: Icons.sms_outlined, color: Color(0xFF14B8A6)),
           title: Text(tr('عمليات من رسايل البنوك')),
           subtitle: Text(s.pendingImports > 0

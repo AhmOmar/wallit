@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -8,7 +9,7 @@ import 'receipt_parser.dart';
 /// تصوير إيصال (أو اختياره من المعرض) وقراءته على الموبايل نفسه من غير نت (ML Kit).
 /// القراءة بتدعم الحروف اللاتينية والأرقام، فالإجمالي والتاريخ بيتقروا حتى في الإيصال العربي.
 class ReceiptScanner {
-  static bool get supported => Platform.isAndroid || Platform.isIOS;
+  static bool get supported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   /// يرجّع null لو المستخدم لغى.
   static Future<ParsedReceipt?> scan({required bool fromCamera}) async {
