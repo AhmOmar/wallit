@@ -18,29 +18,44 @@ class SmsImportsScreen extends StatefulWidget {
   State<SmsImportsScreen> createState() => _SmsImportsScreenState();
 }
 
-class _SmsImportsScreenState extends State<SmsImportsScreen> {
+class _SmsImportsScreenState extends State<SmsImportsScreen> with WidgetsBindingObserver {
   List<SmsImport>? _items;
-  ({bool supported, bool granted})? _status;
+  SourcesStatus? _status;
   bool _scanning = false;
+
+  /// طلبنا صلاحية الرسايل وأندرويد رفضها: نوري خطوات فتحها من الإعدادات.
+  bool _smsDenied = false;
   AppState? _state;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _state = context.read<AppState>()..addListener(_load);
     _init();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _state?.removeListener(_load);
     super.dispose();
   }
 
+  /// راجع من الإعدادات بعد ما فعّل الصلاحية: نحدّث الحالة ونقرا على طول.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _init();
+  }
+
   Future<void> _init() async {
     final st = await SmsInbox.status();
-    if (mounted) setState(() => _status = st);
-    if (st.granted) await _scan(silent: true);
+    if (!mounted) return;
+    setState(() {
+      _status = st;
+      if (st.smsGranted) _smsDenied = false;
+    });
+    if (st.anySource) await _scan(silent: true);
     await _load();
   }
 
@@ -49,15 +64,16 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
     if (mounted) setState(() => _items = items);
   }
 
+  Future<void> _allowSms() async {
+    final ok = await SmsInbox.requestPermission();
+    if (!mounted) return;
+    setState(() => _smsDenied = !ok);
+    if (ok) await _init();
+  }
+
   Future<void> _scan({bool silent = false}) async {
     final messenger = ScaffoldMessenger.of(context);
-    var st = _status ?? await SmsInbox.status();
-    if (!st.granted) {
-      final ok = await SmsInbox.requestPermission();
-      st = (supported: st.supported, granted: ok);
-      if (mounted) setState(() => _status = st);
-      if (!ok) return;
-    }
+    if (_scanning) return;
     setState(() => _scanning = true);
     try {
       final added = await _state!.importSms((since) => SmsInbox.read(since: since));
@@ -76,11 +92,12 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
     final s = context.watch<AppState>();
     final items = _items;
     final st = _status;
+    final scan = s.lastScan;
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('عمليات من رسايل البنوك')),
         actions: [
-          if (st?.supported ?? false)
+          if (st?.anySource ?? false)
             IconButton(
               tooltip: tr('اقرا الرسايل دلوقتي'),
               onPressed: _scanning ? null : () => _scan(),
@@ -95,25 +112,61 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
           : ListView(
               padding: const EdgeInsets.only(bottom: 32),
               children: [
-                if (!st.supported)
-                  _Info(
-                    icon: Icons.sms_failed_outlined,
-                    text: tr('قراءة رسايل البنوك متاحة في نسخة أندرويد اللي بتتحمل من موقعنا. نسخة Google Play وآيفون مش مسموح لها تقرا الرسايل.'),
-                  )
-                else if (!st.granted)
-                  _Info(
+                if (!st.android)
+                  _Info(icon: Icons.sms_failed_outlined, text: tr('قراءة رسايل البنوك وإشعارات التطبيقات متاحة على أندرويد بس.'))
+                else ...[
+                  _SourceTile(
                     icon: Icons.sms_outlined,
-                    text: tr('اسمح للتطبيق يقرا الرسايل عشان يطلّع عمليات البنك لوحده. الرسايل بتتقري على موبايلك بس ومبتطلعش منه.'),
-                    action: FilledButton(onPressed: () => _scan(), child: Text(tr('اسمح بقراءة الرسايل'))),
-                  )
-                else
-                  _Info(
-                    icon: Icons.credit_card,
-                    text: tr('التطبيق بيطابق آخر 4 أرقام في الرسالة مع الحساب. اكتبهم في "تعديل الحساب"، أو أول ما تأكد عملية من كارت جديد هنربطه لك.'),
+                    title: tr('رسايل البنوك (SMS)'),
+                    on: st.smsGranted,
+                    subtitle: !st.smsSupported
+                        ? tr('نسخة Google Play مش مسموح لها تقرا الرسايل. فعّل إشعارات التطبيقات بدلها.')
+                        : st.smsGranted
+                            ? tr('مفعّلة')
+                            : tr('الرسايل بتتقري على موبايلك بس ومبتطلعش منه.'),
+                    action: st.smsSupported && !st.smsGranted
+                        ? FilledButton(onPressed: _allowSms, child: Text(tr('اسمح')))
+                        : null,
                   ),
-                if (items.isEmpty && st.granted)
+                  if (st.smsSupported && !st.smsGranted && (_smsDenied || st.smsBlocked)) _SmsBlockedGuide(st),
+                  if (st.smsGranted && st.isXiaomi && scan != null && scan.recognized == 0) _XiaomiHint(),
+                  _SourceTile(
+                    icon: Icons.notifications_active_outlined,
+                    title: tr('إشعارات التطبيقات'),
+                    on: st.notifications,
+                    subtitle: st.notifications
+                        ? tr('مفعّلة: إنستاباي والمحافظ وتطبيقات البنوك والتقسيط')
+                        : tr('لعمليات إنستاباي والمحافظ وتطبيقات البنوك اللي بتوصل إشعار مش رسالة.'),
+                    action: st.notifications
+                        ? null
+                        : FilledButton.tonal(onPressed: SmsInbox.openNotificationSettings, child: Text(tr('فعّل'))),
+                  ),
+                  if (!st.notifications)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                      child: Text(
+                        tr('هتفتح صفحة "الوصول للإشعارات": شغّل WaLLIt. لو مكتوب إنه مقيّد، افتح معلومات التطبيق ← النقط التلاتة فوق ← السماح بالإعدادات المقيدة، وبعدين ارجع فعّله.'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  if (scan != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: Text(
+                        tr('آخر قراءة: {0} رسالة وإشعار، اتعرف منهم على {1} عملية، الجديد {2}.',
+                            [scan.read, scan.recognized, scan.added]),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  if (st.anySource)
+                    _Info(
+                      icon: Icons.credit_card,
+                      text: tr('التطبيق بيطابق آخر 4 أرقام في الرسالة مع الحساب. اكتبهم في "تعديل الحساب"، أو أول ما تأكد عملية من كارت جديد هنربطه لك.'),
+                    ),
+                ],
+                if (items.isEmpty && (st.anySource))
                   Padding(
-                    padding: EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(32),
                     child: Center(child: Text(tr('مفيش عمليات مستنية تأكيد'))),
                   ),
                 for (final i in items) _ImportTile(i, s),
@@ -121,6 +174,60 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> {
             ),
     );
   }
+}
+
+class _SourceTile extends StatelessWidget {
+  const _SourceTile({required this.icon, required this.title, required this.on, required this.subtitle, this.action});
+  final IconData icon;
+  final String title;
+  final bool on;
+  final String subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Card(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        child: ListTile(
+          leading: IconBadge(icon: icon, color: on ? AppColors.income : Theme.of(context).colorScheme.outline),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: action ?? Icon(Icons.check_circle, color: on ? AppColors.income : null),
+        ),
+      );
+}
+
+/// أندرويد 13 وأحدث بيمنع صلاحية الرسايل للتطبيقات اللي اتسطبت برّه Google Play لحد ما المستخدم يسمح بالإعدادات المقيدة.
+class _SmsBlockedGuide extends StatelessWidget {
+  const _SmsBlockedGuide(this.st);
+  final SourcesStatus st;
+
+  @override
+  Widget build(BuildContext context) => _Info(
+        icon: Icons.lock_outline,
+        text: [
+          tr('أندرويد منع صلاحية الرسايل لأن التطبيق متسطب من برّه Google Play. افتحها كده:'),
+          tr('1. اضغط "افتح إعدادات التطبيق" تحت.'),
+          tr('2. النقط التلاتة فوق ← "السماح بالإعدادات المقيدة" وأكّد بالبصمة.'),
+          tr('3. الأذونات ← الرسائل القصيرة ← سماح.'),
+          if (st.isXiaomi) tr('4. على شاومي: الأذونات ← أذونات أخرى ← فعّل "قراءة رسائل الخدمة" كمان.'),
+          tr('وارجع هنا، هنقرا الرسايل على طول.'),
+        ].join('\n'),
+        action: FilledButton.icon(
+          onPressed: SmsInbox.openAppSettings,
+          icon: const Icon(Icons.settings_outlined),
+          label: Text(tr('افتح إعدادات التطبيق')),
+        ),
+      );
+}
+
+/// شاومي بتخبّي رسايل البنوك ("رسائل الخدمة") عن التطبيقات حتى بعد صلاحية الرسايل.
+class _XiaomiHint extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => _Info(
+        icon: Icons.info_outline,
+        text: tr('مفيش عمليات اتعرف عليها. على موبايلات شاومي لازم تفعّل كمان: معلومات التطبيق ← الأذونات ← أذونات أخرى ← "قراءة رسائل الخدمة".'),
+        action: OutlinedButton(onPressed: SmsInbox.openAppSettings, child: Text(tr('افتح إعدادات التطبيق'))),
+      );
 }
 
 class _Info extends StatelessWidget {

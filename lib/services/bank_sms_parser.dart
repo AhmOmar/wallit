@@ -109,6 +109,7 @@ class BankSmsParser {
 
   static final _debit = RegExp(
     r'\b(debited|charged|purchase|purchased|spent|used|withdrawn|withdrawal|paid|payment of|pos|atm|deducted|sent|transfer(?:red)? to)\b'
+    r'|\btransfer(?:red)?\b.{0,30}?\bto\b'
     r'|خصم|شراء|مشتريات|سحب|دفع|مدفوعات|تحويل (?:مبلغ )?.{0,20}(?:إلى|الى|ل)|حولت|تم تحويل',
     caseSensitive: false,
   );

@@ -60,6 +60,9 @@ class AppState extends ChangeNotifier {
   /// عمليات من رسايل البنوك مستنية تأكيد.
   int pendingImports = 0;
 
+  /// نتيجة آخر قراءة للرسايل والإشعارات: عشان لو مفيش عمليات نعرف المشكلة في القراءة ولا في التعرّف.
+  ({DateTime at, int read, int recognized, int added})? lastScan;
+
   /// مصاريف بتتكرر كل شهر ممكن تتحول فواتير.
   List<RecurringSuggestion> recurring = [];
   bool loading = true;
@@ -208,7 +211,14 @@ class AppState extends ChangeNotifier {
   Future<int> importSms(Future<List<RawSms>> Function(DateTime since) reader, {DateTime? now}) async {
     final since = await repo.lastImportedSmsAt() ??
         (now ?? DateTime.now()).subtract(const Duration(days: 45));
-    final added = await repo.importSms(await reader(since));
+    final messages = await reader(since);
+    final added = await repo.importSms(messages);
+    lastScan = (
+      at: now ?? DateTime.now(),
+      read: messages.length,
+      recognized: messages.where((m) => BankSmsParser.parse(m.sender, m.body) != null).length,
+      added: added,
+    );
     await refresh();
     return added;
   }
