@@ -400,10 +400,14 @@ class Reminder {
   final int? debtAccountId;
   final int? billAccountId;
 
+  /// تكرار الفاتورة ('once' = مرة واحدة).
+  final String billRecurrence;
+
   const Reminder(this.id, this.billId, this.billName, this.dueDate, this.remindDate, this.amount, this.rawStatus, this.paidDate,
-      {this.debtAccountId, this.billAccountId});
+      {this.debtAccountId, this.billAccountId, this.billRecurrence = 'monthly'});
 
   bool get isInstallment => debtAccountId != null;
+  bool get isRecurring => billRecurrence != 'once';
 
   /// "متأخر" لا يُخزَّن، بل يُحسب: غير مدفوع وتاريخ استحقاقه قبل اليوم.
   ReminderStatus statusOn(DateTime today) {
@@ -429,6 +433,7 @@ class Reminder {
         m['paid_date'] == null ? null : parseDateKey(m['paid_date'] as String),
         debtAccountId: m['debt_account_id'] as int?,
         billAccountId: m['bill_account_id'] as int?,
+        billRecurrence: m['bill_recurrence'] as String,
       );
 }
 

@@ -123,7 +123,7 @@ void main() {
     await repo.deleteTransaction(payTx.id);
     expect((await repo.getInstallmentPlans(valu)).single.paidCount, 1);
 
-    await repo.cancelInstallmentPlan(planId);
+    await repo.deactivateBill(planId);
     expect(await repo.getInstallmentPlans(valu), isEmpty);
     expect((await repo.accountBalances())[valu], -3333334 - 3333333);
   });
