@@ -547,4 +547,7 @@ const enStrings = <String, String>{
   'وارجع هنا، هنقرا الرسايل على طول.': 'Then come back here and we\'ll read your messages right away.',
   'افتح إعدادات التطبيق': 'Open app settings',
   'مفيش عمليات اتعرف عليها. على موبايلات شاومي لازم تفعّل كمان: معلومات التطبيق ← الأذونات ← أذونات أخرى ← "قراءة رسائل الخدمة".': 'No transactions recognized. On Xiaomi phones also turn on: App info → Permissions → Other permissions → "Read service SMS".',
+  'ثبّت WaLLIt على الآيفون': 'Install WaLLIt on your iPhone',
+  'من Safari اضغط مشاركة، وبعدها "إضافة إلى الشاشة الرئيسية". ثبّته قبل ما تسجل بياناتك، لأن التطبيق المثبت بيبدأ ببيانات منفصلة عن المتصفح.':
+      'In Safari, tap Share, then "Add to Home Screen". Install it before adding your data, because the installed app keeps its data separate from the browser.',
 };

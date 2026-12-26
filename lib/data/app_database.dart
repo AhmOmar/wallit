@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../platform/web_support.dart';
 import 'seed_data.dart';
 
 /// قاعدة البيانات المحلية للتطبيق (SQLite).
@@ -21,7 +24,7 @@ class AppDatabase {
   final String path;
 
   static Future<AppDatabase> open({DatabaseFactory? factory, String? path}) async {
-    final f = factory ?? databaseFactory;
+    final f = factory ?? platformDatabaseFactory;
     final dbPath = path ?? p.join(await f.getDatabasesPath(), fileName);
     return AppDatabase._(await _openAt(f, dbPath), f, dbPath);
   }
@@ -38,13 +41,22 @@ class AppDatabase {
         ),
       );
 
+  /// محتوى ملف قاعدة البيانات (النسخة الاحتياطية في نسخة الويب، اللي مفيهاش ملفات).
+  Future<Uint8List> readBytes() => _factory.readDatabaseBytes(path);
+
   /// استرجاع نسخة احتياطية: يتحقق أن [bytes] قاعدة WaLLIt صالحة، ثم يستبدل الملف ويعيد الفتح
   /// (مع الترقية تلقائياً لو النسخة من إصدار أقدم). لو الملف غير صالح يرمي [FormatException] ولا يلمس البيانات.
   Future<void> restoreFrom(List<int> bytes) async {
     final tmp = '$path.restore';
-    await File(tmp).writeAsBytes(bytes, flush: true);
+    final data = Uint8List.fromList(bytes);
+    if (kIsWeb) {
+      await _factory.writeDatabaseBytes(tmp, data);
+    } else {
+      await File(tmp).writeAsBytes(data, flush: true);
+    }
     try {
-      final probe = await _factory.openDatabase(tmp, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+      // الويب مبيدعمش singleInstance: false، والمسار المؤقت مش مفتوح في أي حتة تانية.
+      final probe = await _factory.openDatabase(tmp, options: OpenDatabaseOptions(readOnly: true, singleInstance: kIsWeb));
       try {
         final t = await probe.rawQuery(
             "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('settings','accounts','transactions')");
@@ -61,7 +73,12 @@ class AppDatabase {
     }
     await db.close();
     await _factory.deleteDatabase(path);
-    await File(tmp).rename(path);
+    if (kIsWeb) {
+      await _factory.writeDatabaseBytes(path, data);
+      await _factory.deleteDatabase(tmp);
+    } else {
+      await File(tmp).rename(path);
+    }
     db = await _openAt(_factory, path);
   }
 

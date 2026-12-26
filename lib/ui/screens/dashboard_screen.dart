@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../data/models.dart';
+import '../../platform/web_support.dart';
 import '../../state/app_state.dart';
 import '../look_theme.dart';
 import '../theme.dart';
@@ -71,6 +72,15 @@ class DashboardScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (shouldOfferIosInstall)
+            Card(
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: ListTile(
+                leading: IconBadge(icon: Icons.ios_share, color: look.accent),
+                title: Text(tr('ثبّت WaLLIt على الآيفون')),
+                subtitle: Text(tr('من Safari اضغط مشاركة، وبعدها "إضافة إلى الشاشة الرئيسية". ثبّته قبل ما تسجل بياناتك، لأن التطبيق المثبت بيبدأ ببيانات منفصلة عن المتصفح.')),
+              ),
+            ),
           _HeroCard(sum: sum),
           if (overdue.isNotEmpty)
             Card(

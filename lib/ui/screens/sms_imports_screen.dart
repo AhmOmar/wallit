@@ -188,10 +188,10 @@ class _SourceTile extends StatelessWidget {
   Widget build(BuildContext context) => Card(
         margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
         child: ListTile(
-          leading: IconBadge(icon: icon, color: on ? AppColors.income : Theme.of(context).colorScheme.outline),
+          leading: IconBadge(icon: icon, color: on ? LookTheme.of(context).positive : Theme.of(context).colorScheme.outline),
           title: Text(title),
           subtitle: Text(subtitle),
-          trailing: action ?? Icon(Icons.check_circle, color: on ? AppColors.income : null),
+          trailing: action ?? Icon(Icons.check_circle, color: on ? LookTheme.of(context).positive : null),
         ),
       );
 }

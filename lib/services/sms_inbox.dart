@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import 'bank_sms_parser.dart';
@@ -41,7 +42,7 @@ class SmsInbox {
   static const _ch = MethodChannel('wallit/sms');
 
   static Future<SourcesStatus> status() async {
-    if (!Platform.isAndroid) return const SourcesStatus();
+    if (kIsWeb || !Platform.isAndroid) return const SourcesStatus();
     try {
       final m = await _ch.invokeMapMethod<String, Object?>('status') ?? const {};
       return SourcesStatus(

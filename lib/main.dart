@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,9 +38,13 @@ const _licenseServer = String.fromEnvironment('LICENSE_SERVER_URL');
 const _licenseKeyN = String.fromEnvironment('LICENSE_KEY_N');
 const _buildDateMs = int.fromEnvironment('BUILD_DATE');
 
+/// نسخة الويب التجريبية (tool/build_web.sh): كل المميزات مفتوحة.
+const _webTrial = bool.fromEnvironment('WEB_TRIAL');
+
 final appNavigatorKey = GlobalKey<NavigatorState>();
 
 Billing _createBilling() {
+  if (kIsWeb) return _webTrial || !kReleaseMode ? FreeBilling() : UnconfiguredBilling();
   if (_licenseServer.isNotEmpty && _licenseKeyN.isNotEmpty && Platform.isAndroid) {
     return DirectBilling(
       serverUrl: _licenseServer,
