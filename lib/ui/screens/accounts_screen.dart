@@ -22,8 +22,10 @@ class AccountsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final look = LookTheme.of(context);
+    final ink = look.softInk(look.palette.hero).withValues(alpha: 0.85);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 96),
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 8, 0),
@@ -53,11 +55,15 @@ class AccountsScreen extends StatelessWidget {
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(gradient: LookTheme.of(context).hero, borderRadius: BorderRadius.circular(28)),
+          decoration: BoxDecoration(
+            gradient: look.softCard(look.palette.hero),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: look.softBorder(look.palette.hero)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('إجمالي الأرصدة'), style: TextStyle(color: Colors.white70)),
+              Text(tr('إجمالي الأرصدة'), style: TextStyle(color: ink)),
               const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
@@ -67,10 +73,10 @@ class AccountsScreen extends StatelessWidget {
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
-              Text(tr('{0} حساب', [s.accounts.length]), style: const TextStyle(color: Colors.white70)),
+              Text(tr('{0} حساب', [s.accounts.length]), style: TextStyle(color: ink)),
               if (s.totalOwed > 0)
                 Text(tr('منها مستحق على البطاقات وتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
-                    style: const TextStyle(color: Colors.white70)),
+                    style: TextStyle(color: ink)),
             ],
           ),
         ),

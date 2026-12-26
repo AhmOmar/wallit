@@ -263,20 +263,21 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.read<AppState>();
     final t = Theme.of(context).textTheme;
+    final look = LookTheme.of(context);
+    final c = look.palette.hero;
+    final ink = look.softInk(c);
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LookTheme.of(context).hero,
+        gradient: look.softCard(c),
         borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(color: LookTheme.of(context).palette.hero.withValues(alpha: 0.35), blurRadius: 24, offset: const Offset(0, 10)),
-        ],
+        border: Border.all(color: look.softBorder(c)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(tr('صافي الثروة'), style: t.labelLarge?.copyWith(color: Colors.white70)),
+          Text(tr('صافي الثروة'), style: t.labelLarge?.copyWith(color: ink.withValues(alpha: 0.85))),
           const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -284,16 +285,16 @@ class _HeroCard extends StatelessWidget {
                 style: t.headlineLarge?.copyWith(fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 6),
-          Text(tr('في الحسابات: {0}', [s.fmt(s.totalBalance)]), style: t.bodySmall?.copyWith(color: Colors.white70)),
+          Text(tr('في الحسابات: {0}', [s.fmt(s.totalBalance)]), style: t.bodySmall?.copyWith(color: ink.withValues(alpha: 0.85))),
           if (s.totalOwed > 0)
             Text(tr('مستحق لتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
-                style: t.bodySmall?.copyWith(color: Colors.white70)),
+                style: t.bodySmall?.copyWith(color: ink.withValues(alpha: 0.85))),
           const SizedBox(height: 18),
           Row(
             children: [
-              Expanded(child: _HeroStat(tr('دخل الشهر'), s.fmt(sum.income), Icons.south_west, AppColors.income)),
+              Expanded(child: _HeroStat(tr('دخل الشهر'), s.fmt(sum.income), Icons.south_west, look.positive)),
               const SizedBox(width: 12),
-              Expanded(child: _HeroStat(tr('مصروف الشهر'), s.fmt(sum.expense), Icons.north_east, AppColors.expense)),
+              Expanded(child: _HeroStat(tr('مصروف الشهر'), s.fmt(sum.expense), Icons.north_east, look.negative)),
             ],
           ),
         ],
@@ -310,24 +311,27 @@ class _HeroStat extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final look = LookTheme.of(context);
+    final ink = look.softInk(look.palette.hero);
+    return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
+          color: Colors.white.withValues(alpha: look.dark ? 0.08 : 0.4),
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
           children: [
-            CircleAvatar(radius: 16, backgroundColor: Colors.white, child: Icon(icon, size: 18, color: color)),
+            CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.14), child: Icon(icon, size: 18, color: color)),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  Text(label, style: TextStyle(color: ink.withValues(alpha: 0.85), fontSize: 12)),
                   FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(value, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    child: Text(value, style: TextStyle(color: ink, fontWeight: FontWeight.w700)),
                   ),
                 ],
               ),
@@ -335,6 +339,7 @@ class _HeroStat extends StatelessWidget {
           ],
         ),
       );
+  }
 }
 
 class _AccountCard extends StatelessWidget {
@@ -346,6 +351,8 @@ class _AccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.read<AppState>();
     final c = Color(a.color);
+    final look = LookTheme.of(context);
+    final ink = look.softInk(c);
     return Padding(
       padding: const EdgeInsetsDirectional.only(end: 12),
       child: InkWell(
@@ -354,18 +361,22 @@ class _AccountCard extends StatelessWidget {
         child: Container(
           width: 170,
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(gradient: AppColors.cardGradient(c), borderRadius: BorderRadius.circular(22)),
+          decoration: BoxDecoration(
+            gradient: look.softCard(c),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: look.softBorder(c)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(children: [
-                Icon(iconFor(a.icon), color: Colors.white, size: 22),
+                Icon(iconFor(a.icon), color: ink, size: 22),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(a.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                      style: TextStyle(color: ink, fontWeight: FontWeight.w600)),
                 ),
               ]),
               const Spacer(),
@@ -374,7 +385,7 @@ class _AccountCard extends StatelessWidget {
                 child: AmountBadge(s.fmt(balance), balance,
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
-              Text(accountTypeNames[a.type] ?? '', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              Text(accountTypeNames[a.type] ?? '', style: TextStyle(color: ink.withValues(alpha: 0.85), fontSize: 12)),
             ],
           ),
         ),

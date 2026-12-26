@@ -60,6 +60,26 @@ class LookTheme extends ThemeExtension<LookTheme> {
         colors: [palette.hero, Color.lerp(palette.hero, Colors.black, 0.22)!],
       );
 
+  /// خلفية خفيفة لكارت لونه [c] (صافي الثروة وكروت الحسابات).
+  LinearGradient softCard(Color c) => LinearGradient(
+        begin: AlignmentDirectional.topStart,
+        end: AlignmentDirectional.bottomEnd,
+        colors: dark
+            ? [Color.lerp(c, LookPalette.night, 0.52)!, Color.lerp(c, LookPalette.night, 0.70)!]
+            : [_pastel(c, 0.93), _pastel(c, 0.84)],
+      );
+
+  /// نفس اللون بدرجة فاتحة وصافية (من غير ما يبهت للرمادي).
+  static Color _pastel(Color c, double lightness) {
+    final h = HSLColor.fromColor(c);
+    return h.withSaturation(h.saturation > 0.25 ? 0.55 : h.saturation).withLightness(lightness).toColor();
+  }
+
+  Color softBorder(Color c) => dark ? Colors.white.withValues(alpha: 0.12) : c.withValues(alpha: 0.22);
+
+  /// لون الكلام والأيقونة فوق [softCard].
+  Color softInk(Color c) => dark ? Colors.white : Color.lerp(c, Colors.black, 0.5)!;
+
   /// أخضر الأرقام الموجبة، مقروء على الفاتح والداكن.
   Color get positive => dark ? const Color(0xFF53DC9F) : const Color(0xFF0A7044);
   Color get warning => dark ? const Color(0xFFFFC766) : const Color(0xFF8A5200);

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../theme.dart';
+import '../look_theme.dart';
 
-/// مبلغ داخل شارة بيضاء صغيرة، للكروت الملوّنة في الرئيسية:
-/// السالب بالأحمر والموجب بالأخضر الغامق، زي باقي الصفحات، فيبان على أي لون كارت.
+/// مبلغ فوق إطار خفيف شفاف، للكروت الملوّنة في الرئيسية والحسابات:
+/// السالب بالأحمر والموجب بالأخضر، زي باقي الصفحات.
 class AmountBadge extends StatelessWidget {
   const AmountBadge(this.text, this.value, {super.key, this.style});
   final String text;
@@ -12,10 +12,11 @@ class AmountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = value < 0 ? AppColors.negative : (value > 0 ? AppColors.positive : const Color(0xFF374151));
+    final look = LookTheme.of(context);
+    final color = value == 0 ? Theme.of(context).colorScheme.onSurface : look.amount(value, look.positive);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: look.dark ? 0.10 : 0.5), borderRadius: BorderRadius.circular(12)),
       child: Text(text, style: (style ?? const TextStyle()).copyWith(color: color)),
     );
   }

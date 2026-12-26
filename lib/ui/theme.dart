@@ -11,23 +11,8 @@ class AppColors {
   static const expense = Color(0xFFF43F5E);
   static const saving = Color(0xFF0EA5E9);
 
-  /// لون الأرقام السالبة، وعلى الخلفيات الغامقة (الكارت البنفسجي وكروت الحسابات) أحمر فاتح يبان عليها.
+  /// لون الأرقام السالبة على خلفية فاتحة.
   static const negative = Color(0xFFE11D48);
-  static const negativeOnDark = Color(0xFFFFA3B1);
-
-  /// أخضر غامق للأرقام الموجبة على خلفية فاتحة ثابتة. جوه الشاشات استخدم LookTheme.positive عشان الداكن.
-  static const positive = Color(0xFF047857);
-
-  /// اللون اللي يتكتب بيه مبلغ: أحمر لو سالب، وإلا [color].
-  static Color? amount(int value, [Color? color, bool onDark = false]) =>
-      value < 0 ? (onDark ? negativeOnDark : negative) : color;
-
-  /// تدرج لكارت حساب بناءً على لونه.
-  static LinearGradient cardGradient(Color c) => LinearGradient(
-        begin: AlignmentDirectional.topStart,
-        end: AlignmentDirectional.bottomEnd,
-        colors: [Color.lerp(c, Colors.white, 0.12)!, Color.lerp(c, Colors.black, 0.35)!],
-      );
 }
 
 const _font = 'IBMPlexSansArabic';
