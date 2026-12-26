@@ -176,6 +176,17 @@ const enStrings = <String, String>{
   'مستحقة اليوم': 'Due today',
   'تستحق {0} (بعد {1} يوم)': 'Due {0} (in {1} days)',
   'تم الدفع ✓': 'Paid ✓',
+  'خيارات الفاتورة': 'Bill options',
+  'إلغاء موعد {0} بس': 'Cancel only {0}',
+  'إيقاف الفاتورة كلها': 'Stop the whole bill',
+  'إلغاء الفاتورة': 'Cancel bill',
+  'إيقاف الفاتورة': 'Stop bill',
+  'اتلغى موعد {0} من "{1}"': '{0} cancelled for "{1}"',
+  'إيقاف "{0}"؟': 'Stop "{0}"?',
+  'إلغاء "{0}"؟': 'Cancel "{0}"?',
+  'كل مواعيدها اللي متدفعتش هتختفي، المتأخرة والجاية، ومش هتتكرر تاني. اللي اتدفع قبل كده هيفضل في السجل.':
+      'All its unpaid due dates will disappear, overdue and upcoming, and it will not repeat. Past payments stay in the history.',
+  'الفاتورة هتختفي من القائمة، ومش هيتسجل أي مصروف.': 'The bill will disappear from the list, and no expense will be recorded.',
   'بتدفعها كل شهر حوالي يوم {0} بمبلغ {1} ({2} مرات). تحب نعملها فاتورة ونفكرك بيها؟':
       'You pay it every month around day {0}, {1} ({2} times). Want to make it a bill and get reminders?',
   'لأ شكراً': 'No thanks',

@@ -680,10 +680,11 @@ class FinanceRepository {
     return rows.map(Bill.fromMap).toList();
   }
 
+  /// إيقاف فاتورة أو خطة أقساط (مثلاً اتسددت بدري): تختفي كل مواعيدها اللي متدفعتش
+  /// (المتأخرة والجاية)، والمدفوع يفضل في السجل.
   Future<void> deactivateBill(int id) => _db.transaction((txn) async {
         await txn.update('bills', {'is_active': 0}, where: 'id = ?', whereArgs: [id]);
-        await txn.delete('reminders', where: "bill_id = ? AND status = 'pending' AND due_date >= ?",
-            whereArgs: [id, dateKey(DateTime.now())]);
+        await txn.delete('reminders', where: "bill_id = ? AND status = 'pending'", whereArgs: [id]);
       });
 
   /// يُنشئ سجلات التذكير لكل فاتورة نشطة حتى [horizonDays] يوماً قادمة.
@@ -719,7 +720,7 @@ class FinanceRepository {
     final now = today ?? DateTime.now();
     final until = DateTime(now.year, now.month, now.day + days);
     final rows = await _db.rawQuery('''
-      SELECT r.*, b.name AS bill_name, b.debt_account_id, b.account_id AS bill_account_id FROM reminders r JOIN bills b ON b.id = r.bill_id
+      SELECT r.*, b.name AS bill_name, b.recurrence AS bill_recurrence, b.debt_account_id, b.account_id AS bill_account_id FROM reminders r JOIN bills b ON b.id = r.bill_id
       WHERE r.status = 'pending' AND r.due_date <= ?
       ORDER BY r.due_date
     ''', [dateKey(until)]);
@@ -729,7 +730,7 @@ class FinanceRepository {
   Future<List<Reminder>> getOverdueReminders({DateTime? today}) async {
     final now = today ?? DateTime.now();
     final rows = await _db.rawQuery('''
-      SELECT r.*, b.name AS bill_name, b.debt_account_id, b.account_id AS bill_account_id FROM reminders r JOIN bills b ON b.id = r.bill_id
+      SELECT r.*, b.name AS bill_name, b.recurrence AS bill_recurrence, b.debt_account_id, b.account_id AS bill_account_id FROM reminders r JOIN bills b ON b.id = r.bill_id
       WHERE r.status = 'pending' AND r.due_date < ?
       ORDER BY r.due_date
     ''', [dateKey(now)]);
@@ -770,8 +771,13 @@ class FinanceRepository {
             where: 'id = ?', whereArgs: [reminderId]);
       });
 
-  Future<void> skipReminder(int reminderId) =>
-      _db.update('reminders', {'status': 'skipped'}, where: 'id = ?', whereArgs: [reminderId]);
+  /// إلغاء موعد واحد من فاتورة متكررة. الصف بيفضل موجود عشان [generateReminders] ميعملوش تاني.
+  Future<void> skipReminder(int reminderId) => _db.update('reminders', {'status': 'skipped'},
+      where: "id = ? AND status = 'pending'", whereArgs: [reminderId]);
+
+  /// تراجع عن [skipReminder].
+  Future<void> unskipReminder(int reminderId) => _db.update('reminders', {'status': 'pending'},
+      where: "id = ? AND status = 'skipped'", whereArgs: [reminderId]);
 
   // ───────────── الأقساط على حسابات الدين ─────────────
 
@@ -874,12 +880,6 @@ class FinanceRepository {
         ),
     ];
   }
-
-  /// إلغاء خطة أقساط (مثلاً اتسددت بدري): تختفي أقساطها الجاية، والمدفوع يفضل في السجل.
-  Future<void> cancelInstallmentPlan(int billId) => _db.transaction((txn) async {
-        await txn.update('bills', {'is_active': 0}, where: 'id = ?', whereArgs: [billId]);
-        await txn.delete('reminders', where: "bill_id = ? AND status = 'pending'", whereArgs: [billId]);
-      });
 
   // ───────────── رسايل البنوك ─────────────
 

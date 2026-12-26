@@ -157,7 +157,7 @@ class _DebtPanelState extends State<DebtPanel> {
                     Text(tr('متبقي'), style: theme.textTheme.labelSmall),
                   ],
                 ),
-                onLongPress: () => _cancelPlan(p),
+                onLongPress: () => confirmCancelPlan(context, billId: p.bill.id, name: p.bill.name),
               ),
             ),
         ],
@@ -165,22 +165,24 @@ class _DebtPanelState extends State<DebtPanel> {
       ],
     );
   }
+}
 
-  Future<void> _cancelPlan(InstallmentPlan p) async {
-    final s = context.read<AppState>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('إلغاء خطة "{0}"؟', [p.bill.name])),
-        content: Text(tr('الأقساط الجاية هتختفي من الفواتير، والأقساط المدفوعة تفضل في السجل. لو سددت الباقي مرة واحدة سجّله "سداد" الأول.')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('رجوع'))),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('إلغاء الخطة'))),
-        ],
-      ),
-    );
-    if (ok == true) await s.run((r) => r.cancelInstallmentPlan(p.bill.id));
-  }
+/// تأكيد إلغاء خطة أقساط، من شاشة الحساب أو من شاشة الفواتير.
+Future<void> confirmCancelPlan(BuildContext context, {required int billId, required String name}) async {
+  final s = context.read<AppState>();
+  if (!s.ensurePremium()) return;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(tr('إلغاء خطة "{0}"؟', [name])),
+      content: Text(tr('الأقساط الجاية هتختفي من الفواتير، والأقساط المدفوعة تفضل في السجل. لو سددت الباقي مرة واحدة سجّله "سداد" الأول.')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('رجوع'))),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('إلغاء الخطة'))),
+      ],
+    ),
+  );
+  if (ok == true) await s.run((r) => r.deactivateBill(billId));
 }
 
 /// نموذج شراء بالتقسيط على حساب دين.

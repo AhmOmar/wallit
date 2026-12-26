@@ -35,7 +35,7 @@ class BillsScreen extends StatelessWidget {
           : ListView(
               padding: const EdgeInsets.only(bottom: 96),
               children: [
-                for (final r in s.recurring) _RecurringCard(r),
+                for (final r in s.recurring) _RecurringCard(key: ValueKey(r.key), r),
                 if (s.recurring.isNotEmpty && s.openReminders.isEmpty)
                   Padding(
                     padding: EdgeInsets.all(24),
@@ -62,30 +62,34 @@ class BillsScreen extends StatelessWidget {
                             : days == 0
                                 ? tr('مستحقة اليوم')
                                 : tr('تستحق {0} (بعد {1} يوم)', [f.format(r.dueDate), -days])),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(s.fmt(r.amount), style: const TextStyle(fontWeight: FontWeight.bold)),
-                            InkWell(
-                              onTap: () async {
-                                if (!r.isInstallment) {
-                                  await s.run((repo) => repo.markReminderPaid(r.id));
-                                  return;
-                                }
-                                if (!s.ensurePremium()) return;
-                                final src = await pickPaySource(context, suggested: r.billAccountId);
-                                if (src == null) return;
-                                await s.run((repo) =>
-                                    repo.markReminderPaid(r.id, accountId: src.accountId, external: src.isExternal));
-                              },
-                              child: Padding(
-                                padding: EdgeInsets.only(top: 4),
-                                child: Text(tr('تم الدفع ✓'), style: TextStyle(color: Colors.teal)),
+                        contentPadding: const EdgeInsetsDirectional.only(start: 16),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(s.fmt(r.amount), style: const TextStyle(fontWeight: FontWeight.bold)),
+                              InkWell(
+                                onTap: () async {
+                                  if (!r.isInstallment) {
+                                    await s.run((repo) => repo.markReminderPaid(r.id));
+                                    return;
+                                  }
+                                  if (!s.ensurePremium()) return;
+                                  final src = await pickPaySource(context, suggested: r.billAccountId);
+                                  if (src == null) return;
+                                  await s.run((repo) =>
+                                      repo.markReminderPaid(r.id, accountId: src.accountId, external: src.isExternal));
+                                },
+                                child: Padding(
+                                  padding: EdgeInsets.only(top: 4),
+                                  child: Text(tr('تم الدفع ✓'), style: TextStyle(color: Colors.teal)),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
+                            ],
+                          ),
+                          _BillMenu(r),
+                        ]),
                       ),
                     );
                   }),
@@ -95,10 +99,103 @@ class BillsScreen extends StatelessWidget {
   }
 }
 
+/// قائمة ⋮ على كل فاتورة: إلغاء الموعد ده بس، أو إيقاف الفاتورة كلها.
+class _BillMenu extends StatelessWidget {
+  const _BillMenu(this.r);
+  final Reminder r;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<void Function()>(
+      tooltip: tr('خيارات الفاتورة'),
+      icon: const Icon(Icons.more_vert),
+      onSelected: (action) => action(),
+      itemBuilder: (_) => [
+        if (r.isInstallment)
+          PopupMenuItem(
+            value: () => confirmCancelPlan(context, billId: r.billId, name: r.billName),
+            child: Text(tr('إلغاء الخطة')),
+          )
+        else ...[
+          if (r.isRecurring)
+            PopupMenuItem(
+              value: () => _skip(context),
+              child: Text(tr('إلغاء موعد {0} بس', [DateFormat('d MMMM', lc).format(r.dueDate)])),
+            ),
+          PopupMenuItem(
+            value: () => _stop(context),
+            child: Text(r.isRecurring ? tr('إيقاف الفاتورة كلها') : tr('إلغاء الفاتورة')),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _skip(BuildContext context) async {
+    final s = context.read<AppState>();
+    if (!s.ensurePremium()) return;
+    final messenger = ScaffoldMessenger.of(context);
+    await s.run((repo) => repo.skipReminder(r.id));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('اتلغى موعد {0} من "{1}"', [DateFormat('d MMMM', lc).format(r.dueDate), r.billName])),
+        action: SnackBarAction(label: tr('تراجع'), onPressed: () => s.run((repo) => repo.unskipReminder(r.id))),
+      ));
+  }
+
+  Future<void> _stop(BuildContext context) async {
+    final s = context.read<AppState>();
+    if (!s.ensurePremium()) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(r.isRecurring ? tr('إيقاف "{0}"؟', [r.billName]) : tr('إلغاء "{0}"؟', [r.billName])),
+        content: Text(r.isRecurring
+            ? tr('كل مواعيدها اللي متدفعتش هتختفي، المتأخرة والجاية، ومش هتتكرر تاني. اللي اتدفع قبل كده هيفضل في السجل.')
+            : tr('الفاتورة هتختفي من القائمة، ومش هيتسجل أي مصروف.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('رجوع'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(r.isRecurring ? tr('إيقاف الفاتورة') : tr('إلغاء الفاتورة')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    // "تراجع" عن إلغاء موعد سابق ممكن يرجّع موعد لفاتورة اتوقفت، فنشيله.
+    messenger.hideCurrentSnackBar();
+    await s.run((repo) => repo.deactivateBill(r.billId));
+  }
+}
+
 /// اقتراح: مصروف بيتكرر كل شهر، تحوّله فاتورة بضغطة.
-class _RecurringCard extends StatelessWidget {
-  const _RecurringCard(this.r);
+class _RecurringCard extends StatefulWidget {
+  const _RecurringCard(this.r, {super.key});
   final RecurringSuggestion r;
+
+  @override
+  State<_RecurringCard> createState() => _RecurringCardState();
+}
+
+class _RecurringCardState extends State<_RecurringCard> {
+  RecurringSuggestion get r => widget.r;
+
+  /// يمنع إن ضغطتين ورا بعض يعملوا فاتورتين.
+  bool _saving = false;
+
+  Future<void> _convert() async {
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.read<AppState>().run((repo) => repo.billFromSuggestion(r));
+      messenger.showSnackBar(SnackBar(content: Text(tr('اتعملت فاتورة "{0}" شهرية', [r.name]))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -127,13 +224,7 @@ class _RecurringCard extends StatelessWidget {
                   child: Text(tr('لأ شكراً')),
                 ),
                 FilledButton.tonal(
-                  onPressed: () async {
-                    await s.run((repo) => repo.billFromSuggestion(r));
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text(tr('اتعملت فاتورة "{0}" شهرية', [r.name]))));
-                    }
-                  },
+                  onPressed: _saving ? null : _convert,
                   child: Text(tr('حوّلها فاتورة')),
                 ),
               ],
@@ -159,6 +250,30 @@ class _AddBillSheetState extends State<_AddBillSheet> {
   int _remindBefore = 3;
   DateTime _due = DateTime.now();
   Category? _category;
+
+  /// يمنع إن ضغطتين على "حفظ" يعملوا فاتورتين.
+  bool _saving = false;
+
+  Future<void> _save() async {
+    final s = context.read<AppState>();
+    final amount = Money.parse(_amount.text);
+    if (_name.text.trim().isEmpty || amount == null || amount == 0) return;
+    setState(() => _saving = true);
+    try {
+      await s.run((r) => r.addBill(
+            name: _name.text.trim(),
+            amount: amount,
+            firstDueDate: _due,
+            recurrence: _recurrence,
+            remindDaysBefore: _remindBefore,
+            categoryId: _category?.id,
+            accountId: s.settings.defaultAccountId,
+          ));
+      if (mounted) Navigator.pop(context);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -219,20 +334,7 @@ class _AddBillSheetState extends State<_AddBillSheet> {
             ),
             const SizedBox(height: 8),
             FilledButton(
-              onPressed: () async {
-                final amount = Money.parse(_amount.text);
-                if (_name.text.trim().isEmpty || amount == null || amount == 0) return;
-                await s.run((r) => r.addBill(
-                      name: _name.text.trim(),
-                      amount: amount,
-                      firstDueDate: _due,
-                      recurrence: _recurrence,
-                      remindDaysBefore: _remindBefore,
-                      categoryId: _category?.id,
-                      accountId: s.settings.defaultAccountId,
-                    ));
-                if (context.mounted) Navigator.pop(context);
-              },
+              onPressed: _saving ? null : _save,
               child: Text(tr('حفظ')),
             ),
           ],
