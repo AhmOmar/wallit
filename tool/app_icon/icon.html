@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- تصميم أيقونة Walletak: حرف W من خمس أعمدة زجاج. generate.py بيصوّر الصفحة دي ويطلّع كل المقاسات.
+     #full = الأيقونة كاملة (1024)، #bg و #fg = طبقتين أندرويد (1536، والأيقونة في نص الطبقة). -->
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; }
+  #stage { position: relative; width: 1024px; height: 1024px; }
+  .layer #stage { margin: 256px; }
+  .full, .bg { background-repeat: no-repeat; }
+  .full { background-image: radial-gradient(circle at 28% 12%, #1a4587, #08204b 60%, #030c20); }
+  /* نفس تدريج .full بالظبط، بس الطبقة أوسع بـ 256 من كل ناحية (المركز والنصف قطر محسوبين على 1024). */
+  .bg { background-image: radial-gradient(1164.7px circle at 542.7px 378.9px, #1a4587, #08204b 60%, #030c20); }
+  .bg #stage { visibility: hidden; }
+  i {
+    position: absolute; width: 176px; border-radius: 88px; backdrop-filter: blur(14px);
+    box-shadow: 0 26px 46px #000a1f99, inset 0 0 0 5px #ffffff99, inset 0 40px 60px -30px #ffffff88;
+  }
+  .low { top: 440px; height: 380px; background: linear-gradient(180deg, #5db0ffe6, #1b6fe0b8); }
+  .side { top: 214px; height: 440px; background: linear-gradient(180deg, #ffffff, #dfebf9d9); }
+  .mid { top: 330px; height: 350px; background: linear-gradient(180deg, #ffdf8f, #ffa51feb); }
+</style>
+<body>
+<div id="stage">
+  <i class="low" style="left: 280px"></i>
+  <i class="low" style="left: 568px"></i>
+  <i class="side" style="left: 136px"></i>
+  <i class="side" style="left: 712px"></i>
+  <i class="mid" style="left: 424px"></i>
+</div>
+<script>
+  const mode = location.hash.slice(1) || 'full';
+  document.documentElement.className = mode === 'full' ? '' : 'layer';
+  document.body.className = mode;
+  document.body.style.height = mode === 'full' ? '1024px' : '1536px';
+</script>
