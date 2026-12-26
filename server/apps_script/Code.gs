@@ -1,5 +1,5 @@
 /**
- * WaLLIt - سيرفر البيع المباشر على Google Sheet.
+ * Walletak - سيرفر البيع المباشر على Google Sheet.
  *
  * - صفحة الشراء: الاسم، التليفون، كود الجهاز، رقم التحويل، وصورة إيصال InstaPay.
  * - إشعار بالإيميل لكل طلب، وفيه رابط موافقة آمن.
@@ -52,7 +52,7 @@ function buyPage_(device, plan) {
   t.plan = ['lifetime', 'annual'].indexOf(plan) >= 0 ? plan : (plan === 'renewal' ? 'annual' : 'lifetime');
   t.s = s;
   return t.evaluate()
-    .setTitle('WaLLIt - إدارة فلوسك')
+    .setTitle('Walletak - إدارة فلوسك')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -115,7 +115,7 @@ function buildLicense_(row, now, s) {
 
 function sign_(payload) {
   const key = PropertiesService.getScriptProperties().getProperty('PRIVATE_KEY');
-  if (!key) throw new Error('PRIVATE_KEY غير موجود. شغّل من القائمة: WaLLIt > تعيين المفتاح السري');
+  if (!key) throw new Error('PRIVATE_KEY غير موجود. شغّل من القائمة: Walletak > تعيين المفتاح السري');
   return Utilities.base64Encode(Utilities.computeRsaSha256Signature(payload, normalizePem_(key)));
 }
 
@@ -181,7 +181,7 @@ function notifyAdmin_(id, name, phone, device, plan, amount, ref, receiptUrl) {
   const link = ScriptApp.getService().getUrl() + '?action=approve&id=' + id + '&k=' + adminKey_(id);
   MailApp.sendEmail({
     to: to,
-    subject: 'طلب WaLLIt جديد: ' + name + ' - ' + amount + ' ج.م',
+    subject: 'طلب Walletak جديد: ' + name + ' - ' + amount + ' ج.م',
     htmlBody:
       '<div dir="rtl" style="font-family:sans-serif">' +
       '<h3>طلب جديد ' + id + '</h3>' +
@@ -225,7 +225,7 @@ function decide_(id, decision) {
     orders.getRange(r, O.status + 1, 1, 2).setValues([[decision === 'approve' ? 'approved' : 'rejected', new Date()]]);
     const phone = waPhone_(String(o[O.phone]));
     const msg = decision === 'approve'
-      ? 'أهلاً ' + o[O.name] + '، تم تفعيل WaLLIt على جهازك. افتح التطبيق واضغط "تحقق من التفعيل". شكراً لك!'
+      ? 'أهلاً ' + o[O.name] + '، تم تفعيل Walletak على جهازك. افتح التطبيق واضغط "تحقق من التفعيل". شكراً لك!'
       : 'أهلاً ' + o[O.name] + '، للأسف مقدرناش نأكد التحويل الخاص بطلبك ' + id + '. ممكن تبعتلنا صورة الإيصال تاني؟';
     return { ok: true, status: decision, wa: 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg) };
   } finally {
@@ -257,7 +257,7 @@ function applyPayment_(device, plan, name, phone) {
 // ───────────── قائمة الشيت ─────────────
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('WaLLIt')
+  SpreadsheetApp.getUi().createMenu('Walletak')
     .addItem('1. تجهيز الشيت', 'setup')
     .addItem('2. تعيين المفتاح السري', 'setPrivateKey')
     .addSeparator()
@@ -276,7 +276,7 @@ function setup() {
   settings_();
   receiptsFolder_();
   adminSecret_();
-  SpreadsheetApp.getUi().alert('تم تجهيز الشيت. اكتب بياناتك في شيت "الإعدادات"، وبعدين: WaLLIt > تعيين المفتاح السري.');
+  SpreadsheetApp.getUi().alert('تم تجهيز الشيت. اكتب بياناتك في شيت "الإعدادات"، وبعدين: Walletak > تعيين المفتاح السري.');
 }
 
 function setPrivateKey() {
@@ -304,7 +304,7 @@ function showDecision_(res) {
   const html = res.already
     ? '<p dir="rtl">الطلب ده متراجع قبل كده: ' + res.already + '</p>'
     : '<p dir="rtl">تم. <a href="' + res.wa + '" target="_blank">ابعت رسالة واتساب للعميل</a></p>';
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(360).setHeight(120), 'WaLLIt');
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(360).setHeight(120), 'Walletak');
 }
 
 function setDeviceStatus_(status) {
@@ -377,7 +377,7 @@ function receiptsFolder_() {
   const props = PropertiesService.getScriptProperties();
   const id = props.getProperty('RECEIPTS_FOLDER');
   if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* اتمسح: نعمل واحد جديد */ } }
-  const f = DriveApp.createFolder('WaLLIt - إيصالات الدفع');
+  const f = DriveApp.createFolder('Walletak - إيصالات الدفع');
   props.setProperty('RECEIPTS_FOLDER', f.getId());
   return f;
 }

@@ -1,4 +1,4 @@
-// يخلي WaLLIt يفتح من غير نت بعد أول مرة. tool/build_web.sh بيملا النسخة وقايمة الملفات وقت البناء.
+// يخلي Walletak يفتح من غير نت بعد أول مرة. tool/build_web.sh بيملا النسخة وقايمة الملفات وقت البناء.
 const CACHE = 'wallit-__VERSION__';
 // محرك الرسم ليه نسختين: نسخة لكروم ونسخة لباقي المتصفحات (سفاري). بننزّل اللي المتصفح ده بيستعملها بس.
 const isChromium = typeof Intl.v8BreakIterator !== 'undefined';

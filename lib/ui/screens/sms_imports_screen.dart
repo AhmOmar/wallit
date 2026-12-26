@@ -145,7 +145,7 @@ class _SmsImportsScreenState extends State<SmsImportsScreen> with WidgetsBinding
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
                       child: Text(
-                        tr('هتفتح صفحة "الوصول للإشعارات": شغّل WaLLIt. لو مكتوب إنه مقيّد، افتح معلومات التطبيق واضغط "إزالة القيود" في الشريط الأحمر (أو النقط التلاتة ← السماح بالإعدادات المقيدة)، وبعدين ارجع فعّله.'),
+                        tr('هتفتح صفحة "الوصول للإشعارات": شغّل Walletak. لو مكتوب إنه مقيّد، افتح معلومات التطبيق واضغط "إزالة القيود" في الشريط الأحمر (أو النقط التلاتة ← السماح بالإعدادات المقيدة)، وبعدين ارجع فعّله.'),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),

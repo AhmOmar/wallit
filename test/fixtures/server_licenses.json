@@ -1,10 +1,10 @@
 {
- "n": "5Kv2Zmhj9COOAdVy_ynY2Hjab7PPx9p4asK3pg96PU7tEBazHMhh-bI7lHeLfOujtC1HcGBZi08rF8hraH-n5JgB7nn2o7kRI5rYrr73Fn6g7qf7Q-wYKJmrRDU0cgwEZ7jRAXLvtSNKtvwmXZU7zMeu0gaL49g_A2-AkW883JNKvkh-CnTnN64i4wAYvLtxXfV5dco8E_YTtuEgUJt5-b7-jkDdZvoNJXKJglMEiiX_58NG3zZFVqTSwrK_vLin98erZ332K30-BXQuIEGnphjtUBfsLS9EQ4wk7ANAlLKr8JHAv-AX6wh9Or6du3FMSPD0docQ7JSivaH9SviXIQ",
+ "n": "tWV-W8LXusxV12ZXTfJtjpHHpH8qPIIBGYmBwYgRtDayPzndINkVDVOKQr4hcvtlfNm23KAYe6bC9bDUvj9sQV6K3v4wfm2_Ii4cjFrbV9O2mTC-XYBdoRHvpuXK71YDwbqsqC6YAmx5fsZPhFM3d91bNRSUpXLcc4bwGqVv4S2jmzhi4KM-EJxJ6ehOwF1FgPyabiYD5KVJb987O0szYPF30MpGWZanABoC1ORyeM5PJ_jQxmpDZfCrGx0-ljxbHjT1CafogD7bAP8kUI3jSztryBK8WhkHbja1507cNfOIa66-WZEt1fYVLYMejUPFDpG5zzlWXOEXnPOW5xZylQ",
  "device": "AP97-TWM6-NT24",
  "trial": {
   "status": "ok",
-  "payload": "WL1|AP97-TWM6-NT24|trial|1797947022055|1797947022055|1797342222055",
-  "now": 1797342222055,
+  "payload": "WL1|AP97-TWM6-NT24|trial|1798893693988|1798893693988|1798288893988",
+  "now": 1798288893988,
   "config": {
    "instapay": "",
    "plans": [
@@ -22,12 +22,12 @@
     }
    ]
   },
-  "sig": "JPEboZhiqDINTxSfWj1cvai1vImKuuFTdMDksdFtttPZ6Ixe4yE+4Yp+oLniCXDJmoRI4dTCxyTxgyDOugaG9Ghf+44aqeLGHHdIrrZlnhyATXn/AzearJ3fyFUghsgQIIHEw843hYmoqmXcBNaSoNvsP3wPdx5qip+WNOT8r+TVTCVywIsg9Vq62GRaCmt/rC5T2X34IvM4SWwitplHsoY9kfrcdMUW6haYbMtIV0zyMKEG5eHRT45jiir2Saw+yRRzVe9rpPyZ4l3ohxAqAEhBXSpVvqDPXT6l/fDUS5B0FTbfN2RJVuDxnBfhAl186prEr8msTCvemWTpk02D5w=="
+  "sig": "o06ldvqaL7/4e9fsqGpb5YRZW7B/bsnpRt/guGaRwADgWNwKqXpOZRgcimh0xgwjv7HkJxUfW9LyoepqYNG/L5zR7FvkcDergBLgcLbECESw8O+zeJh65YALwDgUhS/zkYp37US55N8wCulMYcCdKkSoOTT6UvZcYYAsM29dDJpbrDbvkgJ2lSgeubHORAzgQlyzkELBn908hGsqrCI6+a0SQ/iwrH/VKI2KwCSIKzk7lbuOOGpiXg6WeNdFqPBPgintBo4kEU9xHSBGSH24j8ZiyRYb+qCuqhLX5n9WkwlvMzfJd2qriJy0ubKyHCQCZcUxkWVcJZPZnneXGiPyuA=="
  },
  "lifetime": {
   "status": "ok",
-  "payload": "WL1|AP97-TWM6-NT24|lifetime|0|1797342222056|1797342222056",
-  "now": 1797342222056,
+  "payload": "WL1|AP97-TWM6-NT24|lifetime|0|1798288893989|1798288893989",
+  "now": 1798288893989,
   "config": {
    "instapay": "",
    "plans": [
@@ -39,6 +39,6 @@
     }
    ]
   },
-  "sig": "El/LtuHg+RLg8xyGqxYu/feFbYDEYqXSY++VI+vsRIUU2tAVG4h+7C4V3FBy85tc+/tEHrTajaV5n59XrnurXJb5keaVThjv2P+UrV6bBDW7NaB/cbNQhohWRUgRSubi1Mk+9PypHI5PC6QR4EzEUjr9jjbL8e7PZKce+UaxxUjDazfbih1HdjeO+IrfA0+07lh9SPDe7WE4e0TuvWH4gRLaDG42VmKugEskm1A24MJnzKa3vn2EQMGQevuQpRc2KgYfniBWBT8/wHHnQtm01EWrrcVfz32bOL6/ShubO5NxwxYsKXIuMRcEBsXttQ5qWs20MwOmIIcdKNHRO8CNlg=="
+  "sig": "bRFd7Uw5yrYaOQuh9GMpkuve+gq8gG65sbw1nexI+LnDxO60cbiVx2yR3BCiaWPP2q09On3XNn9nqGpJLdfbwH4mFaIsqr4LzJwA/ANkqie/pYicqJzjgU9LhtQHgEoe462xM6jsdP1yjcM+JJ2X6fbJhswIUcLdj0hdYMSqpwi4N3RZz4V8Q1gryctAzU/kISELcfPHVhHmh+1bOkv8hUuIc5R8HmZ14bv7cQOGA+NIzWPlSbvrkWjqS3TEQahxJopA6ItZf6a9YJ7jgJa4RW+1buawJPbTqBSqm+dRwBQbuRqnkpbR/cuiNrc5dG+F/eGwI+igpFGDuzKDHHXB5A=="
  }
 }

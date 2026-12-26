@@ -49,7 +49,7 @@ class DashboardScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(_greeting(), style: theme.textTheme.titleSmall),
-                      Text('WaLLIt',
+                      Text('Walletak',
                           style: theme.textTheme.headlineSmall
                               ?.copyWith(fontWeight: FontWeight.w800, color: theme.colorScheme.primary)),
                     ],
@@ -77,7 +77,7 @@ class DashboardScreen extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: ListTile(
                 leading: IconBadge(icon: Icons.ios_share, color: look.accent),
-                title: Text(tr('ثبّت WaLLIt على الآيفون')),
+                title: Text(tr('ثبّت Walletak على الآيفون')),
                 subtitle: Text(tr('من Safari اضغط مشاركة، وبعدها "إضافة إلى الشاشة الرئيسية". ثبّته قبل ما تسجل بياناتك، لأن التطبيق المثبت بيبدأ ببيانات منفصلة عن المتصفح.')),
               ),
             ),

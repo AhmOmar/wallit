@@ -37,7 +37,7 @@ class MoreScreen extends StatelessWidget {
       children: [
         ListTile(
           leading: const IconBadge(icon: Icons.workspace_premium, color: Color(0xFFF59E0B)),
-          title: const Text('WaLLIt Premium'),
+          title: const Text('Walletak Premium'),
           subtitle: Text(s.billing.isPremium
               ? (s.billing.inTrial ? tr('أنت في فترة التجربة المجانية') : tr('اشتراكك فعّال'))
               : tr('ابدأ تجربتك المجانية 7 أيام')),
@@ -201,6 +201,6 @@ Future<void> _restore(BuildContext context, AppState s) async {
     await s.init();
     if (context.mounted) _snack(context, tr('تم استرجاع النسخة بنجاح'));
   } on FormatException {
-    if (context.mounted) _snack(context, tr('الملف ده مش نسخة احتياطية من WaLLIt'));
+    if (context.mounted) _snack(context, tr('الملف ده مش نسخة احتياطية من Walletak'));
   }
 }

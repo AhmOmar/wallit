@@ -102,7 +102,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     const Icon(Icons.workspace_premium, size: 64, color: Color(0xFFFCD34D)),
                     const SizedBox(height: 12),
                     Text(
-                      s.billing.isPremium ? tr('أنت مشترك في WaLLIt Premium') : 'WaLLIt Premium',
+                      s.billing.isPremium ? tr('أنت مشترك في Walletak Premium') : 'Walletak Premium',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
                     ),
