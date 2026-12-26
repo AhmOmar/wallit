@@ -1,8 +1,10 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -170,6 +172,37 @@ void main() {
       expect(state.transactions.length, 2);
       expect(find.byType(SwipeActions), findsNWidgets(2));
     });
+
+    for (final (tx, scale) in [(LookTx.each, 1.0), (LookTx.each, 1.6), (LookTx.day, 1.0)]) {
+      testWidgets('رأس اليوم على سطرين واليوم والتاريخ باينين كاملين: ${tx.name} ×$scale', (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.runAsync(() async {
+          for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+            final bytes = File('assets/fonts/IBMPlexSansArabic-$f.ttf').readAsBytesSync();
+            await (FontLoader('IBMPlexSansArabic')..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+          }
+          await repo.updateSettings(look: Look(tx: tx, card: LookCard.outline));
+          await repo.addTransaction(type: TxType.income, amount: 7904487, date: DateTime.now(), accountId: 1);
+          await repo.addTransaction(type: TxType.expense, amount: 752891, date: DateTime.now(), accountId: 1);
+        });
+        await open(tester);
+        await tester.tap(find.text('الحركات'));
+        await settle(tester);
+        final header = find.byType(DayHeader);
+        final texts = find.descendant(of: header, matching: find.byType(RichText));
+        expect(texts, findsNWidgets(4));
+        for (final e in texts.evaluate()) {
+          expect((e.renderObject! as RenderParagraph).didExceedMaxLines, isFalse);
+        }
+        final day = tester.getRect(find.descendant(of: header, matching: find.textContaining('اليوم •')));
+        final date = tester.getRect(
+            find.descendant(of: header, matching: find.text(DateFormat('d MMMM', 'ar').format(DateTime.now()))));
+        expect(date.top, greaterThanOrEqualTo(day.bottom));
+        expect(tester.takeException(), isNull);
+        //SHOT
+      });
+    }
 
     testWidgets('يوم وأسبوع وسنة، والبحث بيرجع للشهر لما يتقفل', (tester) async {
       await open(tester);

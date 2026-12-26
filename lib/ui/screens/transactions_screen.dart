@@ -391,7 +391,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final days = groupByDay(list);
     final each = LookTheme.of(context).look.tx == LookTx.each;
     // الرأس الثابت ارتفاعه بيكبر مع حجم الخط بتاع الموبايل.
-    final header = 20 + MediaQuery.textScalerOf(context).scale(14) * 1.6;
+    final scaler = MediaQuery.textScalerOf(context);
+    final header = 20 + (scaler.scale(14) + scaler.scale(12)) * 1.6;
     Widget row(TransactionRecord t, {double radius = 20}) => SwipeActions(
           key: ValueKey(t.id),
           radius: radius,

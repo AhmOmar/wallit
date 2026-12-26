@@ -66,7 +66,7 @@ class DayCard extends StatelessWidget {
   }
 }
 
-/// رأس اليوم: اسمه وتاريخه وإجمالي الوارد والصادر.
+/// رأس اليوم على سطرين: اسمه وتحته تاريخه، وقصادهم إجمالي الوارد وتحته الصادر.
 class DayHeader extends StatelessWidget {
   const DayHeader({super.key, required this.date, this.accountId, required this.txs});
   final DateTime date;
@@ -97,38 +97,56 @@ class DayHeader extends StatelessWidget {
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(date.year, date.month, date.day);
     final diff = today.difference(day).inDays;
-    final pattern = date.year == now.year ? tr('EEEE، d MMMM') : tr('EEEE، d MMMM yyyy');
-    final formatted = DateFormat(pattern, lc).format(date);
+    final weekday = DateFormat('EEEE', lc).format(date);
     final label = switch (diff) {
-      0 => tr('اليوم • {0}', [formatted]),
-      1 => tr('أمس • {0}', [formatted]),
-      _ => formatted,
+      0 => tr('اليوم • {0}', [weekday]),
+      1 => tr('أمس • {0}', [weekday]),
+      _ => weekday,
     };
+    final dateText = DateFormat(date.year == now.year ? 'd MMMM' : 'd MMMM yyyy', lc).format(date);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  dateText,
+                  style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
-          if (dayIn > 0)
-            Text(
-              s.fmt(dayIn, sign: '+'),
-              style: theme.textTheme.labelMedium
-                  ?.copyWith(color: LookTheme.of(context).positive, fontWeight: FontWeight.bold),
-            ),
-          if (dayIn > 0 && dayOut > 0) const SizedBox(width: 10),
-          if (dayOut > 0)
-            Text(
-              s.fmt(-dayOut),
-              style: theme.textTheme.labelMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.bold),
-            ),
+          const SizedBox(width: 10),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (dayIn > 0)
+                Text(
+                  s.fmt(dayIn, sign: '+'),
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(color: LookTheme.of(context).positive, fontWeight: FontWeight.bold),
+                ),
+              if (dayOut > 0)
+                Text(
+                  s.fmt(-dayOut),
+                  style: theme.textTheme.labelMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.bold),
+                ),
+            ],
+          ),
         ],
       ),
     );

@@ -407,7 +407,6 @@ const enStrings = <String, String>{
   'اختر الأيقونة واللون': 'Choose icon & color',
   'تم': 'Done',
   'ابحث: أكل، بنزين، كهرباء...': 'Search: food, fuel, electricity...',
-  'EEEE، d MMMM': 'EEEE, d MMMM',
   'EEEE، d MMMM yyyy': 'EEEE, d MMMM yyyy',
   'اليوم • {0}': 'Today • {0}',
   'أمس • {0}': 'Yesterday • {0}',
