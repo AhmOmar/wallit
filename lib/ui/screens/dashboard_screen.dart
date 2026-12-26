@@ -8,7 +8,7 @@ import '../../state/app_state.dart';
 import '../look_theme.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
-import '../widgets/amount_badge.dart';
+import '../widgets/amount_text.dart';
 import '../widgets/icons.dart';
 import '../widgets/period_header.dart';
 import '../widgets/motion.dart';
@@ -281,7 +281,7 @@ class _HeroCard extends StatelessWidget {
           const SizedBox(height: 6),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: AmountBadge(s.fmt(s.netWorth), s.netWorth,
+            child: AmountText(s.fmt(s.netWorth), s.netWorth,
                 style: t.headlineLarge?.copyWith(fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 6),
@@ -382,7 +382,7 @@ class _AccountCard extends StatelessWidget {
               const Spacer(),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: AmountBadge(s.fmt(balance), balance,
+                child: AmountText(s.fmt(balance), balance,
                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               ),
               Text(accountTypeNames[a.type] ?? '', style: TextStyle(color: ink.withValues(alpha: 0.85), fontSize: 12)),

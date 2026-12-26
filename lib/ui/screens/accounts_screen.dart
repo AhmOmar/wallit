@@ -5,7 +5,7 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../look_theme.dart';
-import '../widgets/amount_badge.dart';
+import '../widgets/amount_text.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../widgets/day_card.dart';
@@ -67,7 +67,7 @@ class AccountsScreen extends StatelessWidget {
               const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: AmountBadge(
+                child: AmountText(
                   s.fmt(s.totalBalance),
                   s.totalBalance,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
