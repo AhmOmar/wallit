@@ -4,7 +4,7 @@
     <!-- سحب العمليات من رسايل البنوك. بتتشال تلقائياً من نسخة Google Play (انظر build.gradle.kts). -->
     <uses-permission android:name="android.permission.READ_SMS"/>
     <application
-        android:label="WaLLIt"
+        android:label="Walletak"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -32,7 +32,7 @@
         <!-- إشعارات التطبيقات المالية (InstaPay والمحافظ وتطبيقات البنوك): المستخدم بيفعّلها من الإعدادات. -->
         <service
             android:name=".notify.BankNotificationListener"
-            android:label="WaLLIt"
+            android:label="Walletak"
             android:exported="true"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

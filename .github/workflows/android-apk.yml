@@ -1,6 +1,6 @@
 # بناء APK على GitHub Actions مع كل push على main، أو يدوياً من تبويب Actions.
-# - WaLLIt-personal.apk : نسخة لاستخدامك الشخصي، كل المميزات مفتوحة (وضع profile).
-# - WaLLIt-direct.apk   : نسخة البيع المباشر (release). تحتاج أسرار المستودع
+# - Walletak-personal.apk : نسخة لاستخدامك الشخصي، كل المميزات مفتوحة (وضع profile).
+# - Walletak-direct.apk   : نسخة البيع المباشر (release). تحتاج أسرار المستودع
 #   LICENSE_SERVER_URL و LICENSE_KEY_N، وبدونها تخرج مقفولة (وضع العرض فقط).
 name: Android APK
 
@@ -68,7 +68,7 @@ jobs:
         run: |
           flutter build apk --profile
           mkdir -p out
-          cp build/app/outputs/flutter-apk/app-profile.apk out/WaLLIt-personal.apk
+          cp build/app/outputs/flutter-apk/app-profile.apk out/Walletak-personal.apk
 
       - name: بناء نسخة البيع المباشر
         env:
@@ -80,11 +80,11 @@ jobs:
             --dart-define=LICENSE_SERVER_URL="$LICENSE_SERVER_URL" \
             --dart-define=LICENSE_KEY_N="$LICENSE_KEY_N" \
             --dart-define=BUILD_DATE=$(date +%s000)
-          cp build/app/outputs/flutter-apk/app-release.apk out/WaLLIt-direct.apk
+          cp build/app/outputs/flutter-apk/app-release.apk out/Walletak-direct.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WaLLIt-apk
+          name: Walletak-apk
           path: out/*.apk
           retention-days: 30
 
@@ -93,9 +93,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: WaLLIt build ${{ github.run_number }}
+          name: Walletak build ${{ github.run_number }}
           make_latest: true
           body: |
-            - WaLLIt-personal.apk: لموبايلك، كل المميزات مفتوحة.
-            - WaLLIt-direct.apk: نسخة البيع المباشر (تحتاج أسرار LICENSE_SERVER_URL و LICENSE_KEY_N).
+            - Walletak-personal.apk: لموبايلك، كل المميزات مفتوحة.
+            - Walletak-direct.apk: نسخة البيع المباشر (تحتاج أسرار LICENSE_SERVER_URL و LICENSE_KEY_N).
           files: out/*.apk

@@ -44,7 +44,7 @@ class AppDatabase {
   /// محتوى ملف قاعدة البيانات (النسخة الاحتياطية في نسخة الويب، اللي مفيهاش ملفات).
   Future<Uint8List> readBytes() => _factory.readDatabaseBytes(path);
 
-  /// استرجاع نسخة احتياطية: يتحقق أن [bytes] قاعدة WaLLIt صالحة، ثم يستبدل الملف ويعيد الفتح
+  /// استرجاع نسخة احتياطية: يتحقق أن [bytes] قاعدة Walletak صالحة، ثم يستبدل الملف ويعيد الفتح
   /// (مع الترقية تلقائياً لو النسخة من إصدار أقدم). لو الملف غير صالح يرمي [FormatException] ولا يلمس البيانات.
   Future<void> restoreFrom(List<int> bytes) async {
     final tmp = '$path.restore';
@@ -60,7 +60,7 @@ class AppDatabase {
       try {
         final t = await probe.rawQuery(
             "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('settings','accounts','transactions')");
-        if (t.length != 3) throw const FormatException('not a WaLLIt backup');
+        if (t.length != 3) throw const FormatException('not a Walletak backup');
       } finally {
         await probe.close();
       }

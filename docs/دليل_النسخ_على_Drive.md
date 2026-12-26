@@ -11,11 +11,11 @@
 - النسختين (الشخصية والبيع المباشر) متوقّعين بنفس المفتاح، فالبصمة دي واحدة للاتنين.
 
 ## 2. اعمل مشروع وفعّل Drive API
-1. ادخل على https://console.cloud.google.com واعمل مشروع جديد باسم `WaLLIt`.
+1. ادخل على https://console.cloud.google.com واعمل مشروع جديد باسم `Walletak`.
 2. من **APIs & Services ← Library** دوّر على **Google Drive API** واضغط **Enable**.
 
 ## 3. شاشة الموافقة (Google Auth Platform)
-1. من **Google Auth Platform ← Branding**: اسم التطبيق `WaLLIt` وإيميل الدعم بتاعك.
+1. من **Google Auth Platform ← Branding**: اسم التطبيق `Walletak` وإيميل الدعم بتاعك.
 2. **Audience**: اختار **External**، وبعدين اضغط **Publish app** عشان يبقى **In production**.
    - لو سبته Testing: لازم تضيف كل مستخدم بالاسم، والربط بيقع كل 7 أيام.
 3. **Data Access ← Add or remove scopes**: ضيف `.../auth/drive.file`.

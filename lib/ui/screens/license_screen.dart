@@ -202,7 +202,7 @@ class _LicenseScreenState extends State<LicenseScreen> {
   (IconData, String, String) _texts(DirectBilling b) => switch (b.lockReason) {
         LockReason.needsInternet => (
             Icons.wifi_off,
-            tr('أهلاً بيك في WaLLIt'),
+            tr('أهلاً بيك في Walletak'),
             tr('اتصل بالإنترنت مرة واحدة عشان تبدأ تجربتك المجانية 7 أيام. بعد كده التطبيق بيشتغل من غير نت.')
           ),
         LockReason.trialEnded => (
@@ -230,6 +230,6 @@ class _LicenseScreenState extends State<LicenseScreen> {
             tr('الترخيص ده متوقف'),
             tr('تواصل معانا لو شايف إن ده حصل بالغلط.')
           ),
-        LockReason.none => (Icons.workspace_premium, tr('WaLLIt مفعّل'), tr('شكراً إنك مشترك معانا.')),
+        LockReason.none => (Icons.workspace_premium, tr('Walletak مفعّل'), tr('شكراً إنك مشترك معانا.')),
       };
 }

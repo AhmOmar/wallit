@@ -13,7 +13,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>لحماية بياناتك المالية بقفل التطبيق بالوجه</string>
 	<key>CFBundleDisplayName</key>
-	<string>WaLLIt</string>
+	<string>Walletak</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -21,7 +21,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>wallit</string>
+	<string>Walletak</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

@@ -90,7 +90,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // تظهر تلقائياً عند الفتح
-    expect(find.text('WaLLIt Premium'), findsOneWidget);
+    expect(find.text('Walletak Premium'), findsOneWidget);
     expect(find.text('ابدأ 7 أيام مجاناً'), findsOneWidget);
     expect(find.textContaining('ثم 600 ج.م سنوياً'), findsOneWidget);
 

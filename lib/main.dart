@@ -98,7 +98,7 @@ class WallitApp extends StatelessWidget {
     final photo = context.select<AppState, Uint8List?>((s) => s.wallpaper);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
-      title: 'WaLLIt',
+      title: 'Walletak',
       debugShowCheckedModeBanner: false,
       // تغيير اللغة بيعيد بناء الشاشات كلها عشان كل النصوص تتترجم.
       key: ValueKey(lang),

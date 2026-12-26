@@ -30,8 +30,8 @@
         const cred = await navigator.credentials.create({
           publicKey: {
             challenge: random(32),
-            rp: { name: 'WaLLIt' },
-            user: { id: random(16), name: 'WaLLIt', displayName: 'WaLLIt' },
+            rp: { name: 'Walletak' },
+            user: { id: random(16), name: 'Walletak', displayName: 'Walletak' },
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
             authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
             timeout: 60000,

@@ -59,7 +59,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       final ok = kIsWeb
           ? await WebLock.unlock()
           : await _auth.authenticate(
-              localizedReason: tr('افتح WaLLIt'),
+              localizedReason: tr('افتح Walletak'),
               persistAcrossBackgrounding: true,
             );
       if (ok && mounted) setState(() => _locked = false);
@@ -82,7 +82,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
             children: [
               const Icon(Icons.lock_rounded, size: 64, color: Colors.white),
               const SizedBox(height: 16),
-              Text(tr('WaLLIt مقفول'),
+              Text(tr('Walletak مقفول'),
                   style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
               const SizedBox(height: 24),
               FilledButton.tonalIcon(

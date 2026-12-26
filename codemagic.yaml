@@ -121,8 +121,8 @@ workflows:
             --dart-define=LICENSE_SERVER_URL=$LICENSE_SERVER_URL \
             --dart-define=LICENSE_KEY_N=$LICENSE_KEY_N \
             --dart-define=BUILD_DATE=$(date +%s000)
-          cp build/app/outputs/flutter-apk/app-release.apk build/WaLLIt-$(date +%Y%m%d).apk
+          cp build/app/outputs/flutter-apk/app-release.apk build/Walletak-$(date +%Y%m%d).apk
     artifacts:
-      - build/WaLLIt-*.apk
+      - build/Walletak-*.apk
       - build/app/outputs/mapping/release/mapping.txt
       - build/symbols/**
