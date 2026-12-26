@@ -894,6 +894,12 @@ class FinanceRepository {
       for (final m in messages) {
         final p = BankSmsParser.parse(m.sender, m.body);
         if (p == null || p.currency != 'EGP') continue;
+        // نفس العملية ممكن توصل رسالة SMS وإشعار من تطبيق البنك: نفس المبلغ والاتجاه في خلال 10 دقايق من مرسل تاني.
+        final twin = await txn.rawQuery('''
+          SELECT id FROM sms_imports WHERE amount = ? AND direction = ? AND sender != ?
+            AND ABS(strftime('%s', received_at) - strftime('%s', ?)) <= 600 LIMIT 1
+        ''', [p.amount, p.direction.name, m.sender, m.date.toIso8601String()]);
+        if (twin.isNotEmpty) continue;
         final fingerprint = '${m.sender}|${m.date.millisecondsSinceEpoch}|${m.body.length}';
         final seen = await txn.query('sms_imports', columns: ['id'], where: 'fingerprint = ?', whereArgs: [fingerprint]);
         if (seen.isNotEmpty) continue;

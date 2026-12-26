@@ -79,7 +79,7 @@ Future<void> main() async {
 
 Future<void> _scanSmsInBackground(AppState state) async {
   try {
-    if ((await SmsInbox.status()).granted) await state.importSms((since) => SmsInbox.read(since: since));
+    if ((await SmsInbox.status()).anySource) await state.importSms((since) => SmsInbox.read(since: since));
   } catch (_) {}
 }
 

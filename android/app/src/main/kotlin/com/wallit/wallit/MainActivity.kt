@@ -2,6 +2,10 @@ package com.wallit.wallit
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.provider.Telephony
@@ -11,6 +15,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.wallit.wallit.backup.AutoBackup
+import com.wallit.wallit.notify.BankNotificationListener
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,9 +29,24 @@ class MainActivity : FlutterFragmentActivity() {
 
     // صلاحية قراءة رسايل البنوك (نسخ البيع المباشر والشخصية بس، نسخة Google Play مبتطلبهاش).
     private val smsPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        smsAsked = true
         pendingSmsPermission?.success(granted)
         pendingSmsPermission = null
     }
+    private var smsAsked = false
+
+    /// حالة مصادر العمليات: رسايل SMS وإشعارات التطبيقات.
+    /// blocked = طلبنا الصلاحية وأندرويد رفضها من غير ما يسأل (غالباً "الإعدادات المقيدة" للتطبيقات
+    /// اللي اتسطبت برّه Google Play، أو المستخدم رفض قبل كده)، فلازم تتفتح من إعدادات التطبيق.
+    private fun sourcesStatus() = mapOf(
+        "supported" to smsDeclared(),
+        "granted" to smsGranted(),
+        "blocked" to (smsDeclared() && !smsGranted() && smsAsked &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.READ_SMS)),
+        "notifications" to BankNotificationListener.isEnabled(this),
+        "sdk" to Build.VERSION.SDK_INT,
+        "manufacturer" to Build.MANUFACTURER.lowercase(),
+    )
 
     private fun smsDeclared(): Boolean = try {
         packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
@@ -116,7 +136,31 @@ class MainActivity : FlutterFragmentActivity() {
 
         MethodChannel(messenger, "wallit/sms").setMethodCallHandler { call, result ->
             when (call.method) {
-                "status" -> result.success(mapOf("supported" to smsDeclared(), "granted" to smsGranted()))
+                "status" -> result.success(sourcesStatus())
+                "openAppSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    result.success(null)
+                }
+                "openNotificationSettings" -> {
+                    val intent = if (Build.VERSION.SDK_INT >= 30) {
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+                            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                            ComponentName(this, BankNotificationListener::class.java).flattenToString(),
+                        )
+                    } else {
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    }
+                    try {
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    }
+                    result.success(null)
+                }
+                "notifications" -> {
+                    val since = (call.argument<Number>("since") ?: 0).toLong()
+                    result.success(BankNotificationListener.read(this, since))
+                }
                 "requestPermission" -> {
                     if (!smsDeclared()) return@setMethodCallHandler result.success(false)
                     if (smsGranted()) return@setMethodCallHandler result.success(true)
