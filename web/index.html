@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- من غير dir="rtl": بيزحزح أماكن العناصر اللي Flutter بيحطها لـ VoiceOver وخانات الكتابة. -->
+<html lang="ar">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta name="description" content="WaLLIt: مصاريفك وحساباتك وميزانيتك في مكان واحد">
+  <!-- cover: التطبيق بياخد الشاشة كلها، و SafeArea بيبعده عن النوتش وشريط الرجوع. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F5F6FB" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0E1222" media="(prefers-color-scheme: dark)">
+
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="WaLLIt">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>WaLLIt</title>
+  <style>
+    body { margin: 0; background: #F5F6FB; }
+    #splash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+    #splash img { width: 96px; border-radius: 22px; animation: pulse 1.4s ease-in-out infinite; }
+    @keyframes pulse { 50% { opacity: .55; } }
+    @media (prefers-color-scheme: dark) { body { background: #0E1222; } }
+    @media (prefers-reduced-motion: reduce) { #splash img { animation: none; } }
+  </style>
+</head>
+<body>
+  <div id="splash"><img src="icons/Icon-192.png" alt="WaLLIt"></div>
+  <script src="wallit_web.js"></script>
+  <script>
+    addEventListener('flutter-first-frame', () => document.getElementById('splash')?.remove());
+
+    const startFlutter = () => {
+      const s = document.createElement('script');
+      s.src = 'flutter_bootstrap.js';
+      document.body.appendChild(s);
+    };
+
+    (async () => {
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg?.waiting) {
+            // فيه تحديث نزل المرة اللي فاتت: نشغّله ونعيد التحميل قبل ما التطبيق يفتح.
+            navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+            reg.waiting.postMessage('activate');
+            setTimeout(startFlutter, 4000); // احتياطي لو التفعيل اتأخر
+            return;
+          }
+          addEventListener('flutter-first-frame', () => navigator.serviceWorker.register('sw.js'));
+        } catch (_) {}
+      }
+      startFlutter();
+    })();
+  </script>
+</body>
+</html>

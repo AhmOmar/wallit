@@ -7,7 +7,7 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../core/period.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../../l10n/l10n.dart';
@@ -87,9 +87,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 8),
                         Row(children: [
-                          _Legend(tr('الدخل'), AppColors.income),
+                          _Legend(tr('الدخل'), LookTheme.of(context).positive),
                           SizedBox(width: 16),
-                          _Legend(tr('المصروف'), AppColors.expense),
+                          _Legend(tr('المصروف'), LookTheme.of(context).negative),
                         ]),
                         const SizedBox(height: 16),
                         SizedBox(height: 220, child: _chart(months, theme)),
@@ -110,7 +110,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                             s.fmt(m.income - m.expense),
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: m.income >= m.expense ? AppColors.income : AppColors.expense,
+                              color: m.income >= m.expense ? LookTheme.of(context).positive : LookTheme.of(context).negative,
                             ),
                           ),
                         ),
@@ -166,7 +166,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     ];
     String pct(int v, {int digits = 0}) =>
         '\u2066${NumberFormat.decimalPercentPattern(locale: lc, decimalDigits: digits).format(total == 0 ? 0 : v / total)}\u2069';
-    final amountColor = isExpense ? AppColors.expense : AppColors.income;
+    final amountColor = isExpense ? LookTheme.of(context).negative : LookTheme.of(context).positive;
 
     return Card(
       child: Padding(
@@ -379,9 +379,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
         );
     return Row(children: [
-      tile(tr('متوسط الدخل'), s.fmt(avgIn), AppColors.income, Icons.south_west),
-      tile(tr('متوسط المصروف'), s.fmt(avgOut), AppColors.expense, Icons.north_east),
-      tile(tr('نسبة التوفير'), '\u2066$rate%\u2069', AppColors.amount(rate, Theme.of(context).colorScheme.primary)!, Icons.savings_outlined),
+      tile(tr('متوسط الدخل'), s.fmt(avgIn), LookTheme.of(context).positive, Icons.south_west),
+      tile(tr('متوسط المصروف'), s.fmt(avgOut), LookTheme.of(context).negative, Icons.north_east),
+      tile(tr('نسبة التوفير'), '\u2066$rate%\u2069', LookTheme.of(context).amount(rate, Theme.of(context).colorScheme.primary)!, Icons.savings_outlined),
     ]);
   }
 
@@ -420,13 +420,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
             BarChartGroupData(x: months.length - 1 - i, barsSpace: 4, barRods: [
               BarChartRodData(
                 toY: Money.fromMinor(months[i].income),
-                color: AppColors.income,
+                color: LookTheme.of(context).positive,
                 width: 10,
                 borderRadius: BorderRadius.circular(4),
               ),
               BarChartRodData(
                 toY: Money.fromMinor(months[i].expense),
-                color: AppColors.expense,
+                color: LookTheme.of(context).negative,
                 width: 10,
                 borderRadius: BorderRadius.circular(4),
               ),

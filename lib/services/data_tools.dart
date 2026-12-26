@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -23,10 +25,20 @@ class DataTools {
 
   Future<File> _temp(String name) async => File('${(await getTemporaryDirectory()).path}/$name');
 
+  /// الويب مفيهوش ملفات مؤقتة: بنشارك المحتوى نفسه، ولو المشاركة مش متاحة المتصفح بينزّله.
+  Future<void> _shareBytes(String name, Uint8List bytes, String mimeType, String subject) =>
+      SharePlus.instance.share(ShareParams(
+        files: [XFile.fromData(bytes, name: name, mimeType: mimeType)],
+        fileNameOverrides: [name],
+        subject: subject,
+      ));
+
   /// يصدّر كل الحركات (أو فترة) لملف CSV يفتح في Excel و Google Sheets.
   Future<void> shareCsv({DateTime? from, DateTime? to}) async {
     final csv = await repo.exportCsv(from: from, to: to);
-    final f = await _temp('wallit-transactions-${_stamp()}.csv');
+    final name = 'wallit-transactions-${_stamp()}.csv';
+    if (kIsWeb) return _shareBytes(name, utf8.encode(csv), 'text/csv', tr('حركات WaLLIt'));
+    final f = await _temp(name);
     await f.writeAsString(csv, encoding: utf8, flush: true);
     await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'text/csv')], subject: tr('حركات WaLLIt')));
   }
@@ -34,7 +46,12 @@ class DataTools {
   /// نسخة احتياطية كاملة: نسخة من ملف قاعدة البيانات.
   Future<void> shareBackup() async {
     final AppDatabase db = repo.database;
-    final f = await _temp('wallit-backup-${_stamp()}.wallit');
+    final name = 'wallit-backup-${_stamp()}.wallit';
+    if (kIsWeb) {
+      return _shareBytes(
+          name, await db.readBytes(), 'application/octet-stream', tr('نسخة احتياطية WaLLIt {0}', [_stamp()]));
+    }
+    final f = await _temp(name);
     await File(db.path).copy(f.path);
     await SharePlus.instance.share(ShareParams(
       files: [XFile(f.path, mimeType: 'application/octet-stream')],

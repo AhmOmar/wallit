@@ -63,14 +63,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.settings.language, 'en');
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('New transaction'), findsOneWidget);
-    await tester.tap(find.text('More'));
+    expect(find.byTooltip('New transaction'), findsOneWidget);
+    await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Language'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Language'), findsOneWidget);
 
     await tester.runAsync(() => state.setLanguage('ar'));
     await tester.pumpAndSettle();
-    expect(find.text('الرئيسية'), findsOneWidget);
+    expect(find.text('اللغة'), findsOneWidget);
   });
 }

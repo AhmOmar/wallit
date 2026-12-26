@@ -176,7 +176,7 @@ void main() {
     expect(find.text('خلصت التجربة المجانية'), findsOneWidget);
     expect(find.text(device), findsOneWidget);
     expect(find.text('E£ 400'), findsOneWidget);
-    expect(find.text('حركة جديدة'), findsNothing, reason: 'التطبيق مقفول');
+    expect(find.byTooltip('حركة جديدة'), findsNothing, reason: 'التطبيق مقفول');
 
     // صاحب التطبيق وافق: السيرفر بيرجع ترخيص مدى الحياة
     resp = lifetime;
@@ -186,7 +186,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     await tester.pumpAndSettle();
-    expect(find.text('حركة جديدة'), findsOneWidget);
+    expect(find.byTooltip('حركة جديدة'), findsOneWidget);
   });
 }
 

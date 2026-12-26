@@ -155,4 +155,10 @@ void main() {
       expect(r.merchant, 'سحب ATM');
     });
   });
+
+  test('إشعار إنستاباي بالإنجليزي يتقري كتحويل خارج', () {
+    final p = BankSmsParser.parse('InstaPay', 'InstaPay - Transfer of EGP 500.00 to ahmed@instapay was successful')!;
+    expect(p.amount, 500000);
+    expect(p.direction, SmsDirection.debit);
+  });
 }

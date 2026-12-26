@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:sqflite/sqflite.dart';
 
+import '../core/look.dart';
 import '../core/money.dart';
 import '../core/period.dart';
 import '../services/bank_sms_parser.dart';
+import '../services/merchant_rules.dart';
 import '../services/recurring_detector.dart';
 import 'app_database.dart';
 import 'models.dart';
@@ -31,6 +35,7 @@ class FinanceRepository {
     int? defaultAccountId,
     bool? onboardingDone,
     bool? appLock,
+    Look? look,
   }) async {
     final values = <String, Object?>{'updated_at': _now()};
     if (currencyCode != null) values['currency_code'] = currencyCode;
@@ -45,8 +50,18 @@ class FinanceRepository {
     if (defaultAccountId != null) values['default_account_id'] = defaultAccountId;
     if (onboardingDone != null) values['onboarding_done'] = onboardingDone ? 1 : 0;
     if (appLock != null) values['app_lock'] = appLock ? 1 : 0;
+    if (look != null) values.addAll(look.toMap());
     await _db.update('settings', values, where: 'id = 1');
   }
+
+  /// صورة الخلفية اللي المستخدم اختارها، أو null.
+  Future<Uint8List?> getWallpaper() async {
+    final rows = await _db.query('wallpaper', where: 'id = 1');
+    return rows.isEmpty ? null : rows.first['bytes'] as Uint8List;
+  }
+
+  Future<void> setWallpaper(Uint8List bytes) =>
+      _db.insert('wallpaper', {'id': 1, 'bytes': bytes}, conflictAlgorithm: ConflictAlgorithm.replace);
 
   // ───────────── الحسابات ─────────────
   Future<List<Account>> getAccounts() async {
@@ -318,6 +333,38 @@ class FinanceRepository {
         await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
       });
 
+  /// حذف حركة مع الاحتفاظ بكل اللي اتغير، عشان [restoreTransaction] يرجّعها. null لو الحركة مش موجودة.
+  Future<DeletedTransaction?> deleteForUndo(int id) async {
+    final rows = await _db.query('transactions', where: 'id = ?', whereArgs: [id]);
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final reminders = await _db.query('reminders', where: 'transaction_id = ?', whereArgs: [id]);
+    final imports = await _db.query('sms_imports', columns: ['id'], where: 'transaction_id = ?', whereArgs: [id]);
+    final goals = row['savings_goal_id'] == null
+        ? const <Map<String, Object?>>[]
+        : await _db.query('savings_goals', where: 'id = ?', whereArgs: [row['savings_goal_id']]);
+    await deleteTransaction(id);
+    return DeletedTransaction(row, reminders, [for (final i in imports) i['id'] as int], goals.firstOrNull);
+  }
+
+  Future<void> restoreTransaction(DeletedTransaction d) => _db.transaction((txn) async {
+        await txn.insert('transactions', d.row);
+        final id = d.row['id'];
+        for (final r in d.reminders) {
+          await txn.update(
+              'reminders', {'status': r['status'], 'paid_date': r['paid_date'], 'transaction_id': id},
+              where: 'id = ?', whereArgs: [r['id']]);
+        }
+        for (final i in d.importIds) {
+          await txn.update('sms_imports', {'transaction_id': id}, where: 'id = ?', whereArgs: [i]);
+        }
+        if (d.goal != null) {
+          await txn.update('savings_goals',
+              {'saved_amount': d.goal!['saved_amount'], 'is_completed': d.goal!['is_completed']},
+              where: 'id = ?', whereArgs: [d.goal!['id']]);
+        }
+      });
+
   Future<List<TransactionRecord>> getTransactions(FinancialPeriod period, {int? limit}) async {
     final rows = await _db.rawQuery('''
       $_txSelect
@@ -338,13 +385,14 @@ class FinanceRepository {
 
     Future<List<CategoryTotal>> byCategory(String type) async {
       final rows = await _db.rawQuery('''
-        SELECT c.id, c.name, c.icon, c.color, SUM(t.amount) AS total
+        SELECT c.id, c.name, c.icon, c.color, SUM(t.amount) AS total, COUNT(*) AS n
         FROM transactions t JOIN categories c ON c.id = t.category_id
         WHERE t.type = ? AND t.date BETWEEN ? AND ?
         GROUP BY c.id ORDER BY total DESC
       ''', [type, ...args]);
       return rows
-          .map((r) => CategoryTotal(r['id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int, r['total'] as int))
+          .map((r) => CategoryTotal(r['id'] as int, r['name'] as String, r['icon'] as String, r['color'] as int, r['total'] as int,
+              count: r['n'] as int))
           .toList();
     }
 
@@ -532,6 +580,35 @@ class FinanceRepository {
       }
       return id;
     });
+  }
+
+  /// ميزانيات مقترحة: فئات مصروف من غير ميزانية، المستخدم صرف عليها في شهرين على الأقل من آخر 3 شهور
+  /// قبل [current]. المبلغ متوسط الشهور اللي فيها بيانات، متقرّب لأعلى 50.
+  Future<List<BudgetSuggestion>> budgetSuggestions(FinancialPeriod current, int startDay, {int limit = 3}) async {
+    final totals = <int, List<int>>{};
+    var months = 0;
+    var p = current;
+    for (var i = 0; i < 3; i++) {
+      p = p.previous(startDay);
+      final list = await categoryTotals(p, 'expense');
+      if (list.isEmpty) continue;
+      months++;
+      for (final c in list) {
+        (totals[c.categoryId] ??= []).add(c.total);
+      }
+    }
+    if (months < 2) return const [];
+    final skip = {
+      for (final r in await _db.query('budgets', columns: ['category_id'])) 'budget:${r['category_id']}',
+      for (final r in await _db.query('dismissed_suggestions', columns: ['key'])) r['key'],
+    };
+    const step = 50 * Money.scale;
+    final out = [
+      for (final c in await getCategories(type: 'expense'))
+        if (!skip.contains('budget:${c.id}') && (totals[c.id]?.length ?? 0) >= 2)
+          BudgetSuggestion(c, (totals[c.id]!.fold(0, (a, b) => a + b) / months / step).ceil() * step),
+    ]..sort((a, b) => b.amount.compareTo(a.amount));
+    return out.take(limit).toList();
   }
 
   Future<void> removeBudget(int budgetId) => _db.delete('budgets', where: 'id = ?', whereArgs: [budgetId]);
@@ -817,6 +894,12 @@ class FinanceRepository {
       for (final m in messages) {
         final p = BankSmsParser.parse(m.sender, m.body);
         if (p == null || p.currency != 'EGP') continue;
+        // نفس العملية ممكن توصل رسالة SMS وإشعار من تطبيق البنك: نفس المبلغ والاتجاه في خلال 10 دقايق من مرسل تاني.
+        final twin = await txn.rawQuery('''
+          SELECT id FROM sms_imports WHERE amount = ? AND direction = ? AND sender != ?
+            AND ABS(strftime('%s', received_at) - strftime('%s', ?)) <= 600 LIMIT 1
+        ''', [p.amount, p.direction.name, m.sender, m.date.toIso8601String()]);
+        if (twin.isNotEmpty) continue;
         final fingerprint = '${m.sender}|${m.date.millisecondsSinceEpoch}|${m.body.length}';
         final seen = await txn.query('sms_imports', columns: ['id'], where: 'fingerprint = ?', whereArgs: [fingerprint]);
         if (seen.isNotEmpty) continue;
@@ -864,8 +947,13 @@ class FinanceRepository {
       WHERE s.status = 'added' AND s.merchant = ? COLLATE NOCASE AND t.category_id IS NOT NULL
       ORDER BY s.received_at DESC LIMIT 1
     ''', [merchant.trim()]);
-    if (rows.isEmpty) return null;
-    return ImportSuggestion(rows.first['category_id'] as int?, rows.first['item_id'] as int?);
+    if (rows.isNotEmpty) return ImportSuggestion(rows.first['category_id'] as int?, rows.first['item_id'] as int?);
+    // أول مرة نشوف المحل: نجرب المحلات المعروفة.
+    final known = MerchantRules.match(merchant);
+    if (known == null) return null;
+    final cat = (await getCategories(type: 'expense')).where((c) => c.name == known.$1).firstOrNull;
+    if (cat == null) return null;
+    return ImportSuggestion(cat.id, cat.items.where((i) => i.name == known.$2).firstOrNull?.id);
   }
 
   /// تسجيل العملية. [rememberLast4]: يربط آخر 4 أرقام بالحساب المختار عشان الرسايل الجاية

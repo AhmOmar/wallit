@@ -101,7 +101,7 @@ void main() {
 
     // زر الإضافة يفتح شاشة الاشتراك بدل النموذج
     state.onPremiumRequired = () => openPaywallFor(tester);
-    await tester.tap(find.text('حركة جديدة'));
+    await tester.tap(find.byTooltip('حركة جديدة'));
     await tester.pumpAndSettle();
     expect(find.text('ابدأ 7 أيام مجاناً'), findsOneWidget);
 

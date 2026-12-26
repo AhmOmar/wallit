@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../platform/web_support.dart';
 import 'seed_data.dart';
 
 /// قاعدة البيانات المحلية للتطبيق (SQLite).
@@ -11,7 +14,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 8;
+  static const schemaVersion = 9;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -21,7 +24,7 @@ class AppDatabase {
   final String path;
 
   static Future<AppDatabase> open({DatabaseFactory? factory, String? path}) async {
-    final f = factory ?? databaseFactory;
+    final f = factory ?? platformDatabaseFactory;
     final dbPath = path ?? p.join(await f.getDatabasesPath(), fileName);
     return AppDatabase._(await _openAt(f, dbPath), f, dbPath);
   }
@@ -38,13 +41,22 @@ class AppDatabase {
         ),
       );
 
+  /// محتوى ملف قاعدة البيانات (النسخة الاحتياطية في نسخة الويب، اللي مفيهاش ملفات).
+  Future<Uint8List> readBytes() => _factory.readDatabaseBytes(path);
+
   /// استرجاع نسخة احتياطية: يتحقق أن [bytes] قاعدة WaLLIt صالحة، ثم يستبدل الملف ويعيد الفتح
   /// (مع الترقية تلقائياً لو النسخة من إصدار أقدم). لو الملف غير صالح يرمي [FormatException] ولا يلمس البيانات.
   Future<void> restoreFrom(List<int> bytes) async {
     final tmp = '$path.restore';
-    await File(tmp).writeAsBytes(bytes, flush: true);
+    final data = Uint8List.fromList(bytes);
+    if (kIsWeb) {
+      await _factory.writeDatabaseBytes(tmp, data);
+    } else {
+      await File(tmp).writeAsBytes(data, flush: true);
+    }
     try {
-      final probe = await _factory.openDatabase(tmp, options: OpenDatabaseOptions(readOnly: true, singleInstance: false));
+      // الويب مبيدعمش singleInstance: false، والمسار المؤقت مش مفتوح في أي حتة تانية.
+      final probe = await _factory.openDatabase(tmp, options: OpenDatabaseOptions(readOnly: true, singleInstance: kIsWeb));
       try {
         final t = await probe.rawQuery(
             "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('settings','accounts','transactions')");
@@ -61,7 +73,12 @@ class AppDatabase {
     }
     await db.close();
     await _factory.deleteDatabase(path);
-    await File(tmp).rename(path);
+    if (kIsWeb) {
+      await _factory.writeDatabaseBytes(path, data);
+      await _factory.deleteDatabase(tmp);
+    } else {
+      await File(tmp).rename(path);
+    }
     db = await _openAt(_factory, path);
   }
 
@@ -69,7 +86,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -109,6 +126,11 @@ class AppDatabase {
     }
     if (from < 8) {
       for (final sql in migrationV8) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 9) {
+      for (final sql in migrationV9) {
         await db.execute(sql);
       }
     }
@@ -271,6 +293,16 @@ const migrationV8 = <String>[
     item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
     PRIMARY KEY (budget_id, item_id)
   )''',
+];
+
+/// الإصدار 9: شكل التطبيق (لون وشكل الخلفية، نوع الكروت، مربع الحركات) وصورة الخلفية.
+/// الصورة في جدول لوحدها عشان متتقريش مع الإعدادات في كل تحديث، وجوه القاعدة عشان تدخل في النسخة الاحتياطية.
+const migrationV9 = <String>[
+  "ALTER TABLE settings ADD COLUMN look_color TEXT NOT NULL DEFAULT 'blue'",
+  "ALTER TABLE settings ADD COLUMN look_shape TEXT NOT NULL DEFAULT 'glow'",
+  "ALTER TABLE settings ADD COLUMN look_card TEXT NOT NULL DEFAULT 'glass'",
+  "ALTER TABLE settings ADD COLUMN look_tx TEXT NOT NULL DEFAULT 'each'",
+  'CREATE TABLE wallpaper (id INTEGER PRIMARY KEY CHECK (id = 1), bytes BLOB NOT NULL)',
 ];
 
 /// بنية الجداول - الإصدار 1.

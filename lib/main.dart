@@ -1,8 +1,9 @@
 import 'dart:io' show Platform;
+import 'dart:typed_data';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
-import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import 'billing/billing.dart';
 import 'billing/direct_billing.dart';
 import 'billing/license.dart';
 import 'billing/revenuecat_billing.dart';
+import 'core/look.dart';
 import 'data/app_database.dart';
 import 'data/finance_repository.dart';
 import 'services/auto_backup.dart';
@@ -21,6 +23,7 @@ import 'ui/screens/home_shell.dart';
 import 'ui/screens/license_screen.dart';
 import 'ui/screens/lock_gate.dart';
 import 'ui/screens/paywall_screen.dart';
+import 'ui/look_theme.dart';
 import 'ui/theme.dart';
 
 /// مفاتيح RevenueCat العامة تُمرَّر وقت البناء:
@@ -35,9 +38,13 @@ const _licenseServer = String.fromEnvironment('LICENSE_SERVER_URL');
 const _licenseKeyN = String.fromEnvironment('LICENSE_KEY_N');
 const _buildDateMs = int.fromEnvironment('BUILD_DATE');
 
+/// نسخة الويب التجريبية (tool/build_web.sh): كل المميزات مفتوحة.
+const _webTrial = bool.fromEnvironment('WEB_TRIAL');
+
 final appNavigatorKey = GlobalKey<NavigatorState>();
 
 Billing _createBilling() {
+  if (kIsWeb) return _webTrial || !kReleaseMode ? FreeBilling() : UnconfiguredBilling();
   if (_licenseServer.isNotEmpty && _licenseKeyN.isNotEmpty && Platform.isAndroid) {
     return DirectBilling(
       serverUrl: _licenseServer,
@@ -76,7 +83,7 @@ Future<void> main() async {
 
 Future<void> _scanSmsInBackground(AppState state) async {
   try {
-    if ((await SmsInbox.status()).granted) await state.importSms((since) => SmsInbox.read(since: since));
+    if ((await SmsInbox.status()).anySource) await state.importSms((since) => SmsInbox.read(since: since));
   } catch (_) {}
 }
 
@@ -87,6 +94,8 @@ class WallitApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode = context.select<AppState, String>((s) => s.settings.themeMode);
     final lang = context.select<AppState, String>((s) => s.language);
+    final look = context.select<AppState, Look>((s) => s.settings.look);
+    final photo = context.select<AppState, Uint8List?>((s) => s.wallpaper);
     return MaterialApp(
       navigatorKey: appNavigatorKey,
       title: 'WaLLIt',
@@ -100,9 +109,9 @@ class WallitApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: themeModeFrom(mode),
+      theme: buildTheme(LookTheme(look: look, dark: false, photo: photo)),
+      darkTheme: buildTheme(LookTheme(look: look, dark: true, photo: photo)),
+      themeMode: look.alwaysDark ? ThemeMode.dark : themeModeFrom(mode),
       home: const LicenseGate(child: LockGate(child: HomeShell())),
     );
   }

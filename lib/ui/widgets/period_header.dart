@@ -41,7 +41,7 @@ class PeriodHeader extends StatelessWidget {
         children: [
           IconButton(
             tooltip: tr('الشهر السابق'),
-            icon: const Icon(Icons.chevron_right),
+            icon: const Icon(Icons.chevron_left),
             onPressed: s.canGoPrevious ? s.goToPreviousPeriod : null,
           ),
           Expanded(
@@ -75,7 +75,7 @@ class PeriodHeader extends StatelessWidget {
           ),
           IconButton(
             tooltip: tr('الشهر التالي'),
-            icon: const Icon(Icons.chevron_left),
+            icon: const Icon(Icons.chevron_right),
             onPressed: s.canGoNext ? s.goToNextPeriod : null,
           ),
         ],

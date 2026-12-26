@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
@@ -88,7 +89,7 @@ class AutoBackupException implements Exception {
 class AutoBackup {
   static const _ch = MethodChannel('wallit/backup');
 
-  static bool get supported => Platform.isAndroid;
+  static bool get supported => !kIsWeb && Platform.isAndroid;
 
   static AutoBackupConfig _parse(Object? r) =>
       r is Map ? AutoBackupConfig.fromMap(r) : const AutoBackupConfig();

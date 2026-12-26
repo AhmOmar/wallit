@@ -53,3 +53,7 @@ app.*.map.json
 *.keystore
 *.p12
 *.mobileprovision
+
+# ملفات SQLite للويب: tool/build_web.sh بيولدها
+/web/sqflite_sw.js*
+/web/sqlite3.wasm

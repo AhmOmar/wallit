@@ -9,6 +9,8 @@ import 'package:wallit/data/finance_repository.dart';
 import 'package:wallit/data/models.dart';
 import 'package:wallit/state/app_state.dart';
 import 'package:wallit/ui/screens/reports_screen.dart';
+import 'package:wallit/core/look.dart';
+import 'package:wallit/ui/look_theme.dart';
 import 'package:wallit/ui/theme.dart';
 
 void main() {
@@ -39,7 +41,7 @@ void main() {
     await tester.pumpWidget(ChangeNotifierProvider.value(
       value: state,
       child: MaterialApp(
-        theme: buildTheme(Brightness.light),
+        theme: buildTheme(const LookTheme(look: Look(), dark: false)),
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

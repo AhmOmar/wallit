@@ -92,6 +92,22 @@ void main() {
     expect(asked, t0.add(const Duration(hours: 1)).subtract(const Duration(days: 1)));
   });
 
+  test('نفس العملية لو وصلت رسالة وإشعار من التطبيق تتسجل مرة واحدة، وآخر قراءة بتتعد', () async {
+    final state = AppState(repo);
+    await state.init();
+    final notif = [
+      // إشعار تطبيق البنك لنفس عملية كارفور، بعد الرسالة بدقيقتين.
+      RawSms('CIB Mobile', 'CIB - Your credit card ending with 4321 was charged for EGP 250.00 at CARREFOUR', t0.add(const Duration(minutes: 2))),
+      // نفس المبلغ بس بعد ساعة: عملية تانية.
+      RawSms('CIB Mobile', 'CIB - Your credit card ending with 4321 was charged for EGP 250.00 at CARREFOUR', t0.add(const Duration(hours: 5))),
+    ];
+    expect(await state.importSms((_) async => [...inbox, ...notif], now: DateTime(2026, 12, 2)), 3);
+    expect(state.lastScan!.read, 6);
+    expect(state.lastScan!.recognized, 4);
+    expect(state.lastScan!.added, 3);
+    expect((await repo.getPendingImports()).where((p) => p.amount == 250000).length, 2);
+  });
+
   testWidgets('شاشة الرسايل تعرض العمليات، والتأكيد يفتح الحركة متعبية ويسجلها', (tester) async {
     tester.view.physicalSize = const Size(900, 2000);
     tester.view.devicePixelRatio = 1;

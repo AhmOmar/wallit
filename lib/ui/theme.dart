@@ -1,76 +1,75 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
-/// هوية WaLLIt البصرية: بنفسجي/نيلي عصري، أخضر للدخل، وردي محمر للمصروف.
+import '../core/look.dart';
+import 'look_theme.dart';
+import 'widgets/wallpaper.dart';
+
+/// الألوان الثابتة: أخضر للدخل، وردي محمر للمصروف. باقي الألوان من الشكل اللي المستخدم اختاره (look_theme.dart).
 class AppColors {
-  static const brand = Color(0xFF5B4BF5);
-  static const brandDeep = Color(0xFF3B2FC9);
-  static const accent = Color(0xFF8B5CF6);
   static const income = Color(0xFF10B981);
   static const expense = Color(0xFFF43F5E);
   static const saving = Color(0xFF0EA5E9);
 
-  /// لون الأرقام السالبة، وعلى الخلفيات الغامقة (الكارت البنفسجي وكروت الحسابات) أحمر فاتح يبان عليها.
+  /// لون الأرقام السالبة على خلفية فاتحة.
   static const negative = Color(0xFFE11D48);
-  static const negativeOnDark = Color(0xFFFFA3B1);
-
-  /// أخضر غامق للأرقام الموجبة في صفحة الحسابات بدل الأخضر الفاقع.
-  static const positive = Color(0xFF047857);
-
-  /// اللون اللي يتكتب بيه مبلغ: أحمر لو سالب، وإلا [color].
-  static Color? amount(int value, [Color? color, bool onDark = false]) =>
-      value < 0 ? (onDark ? negativeOnDark : negative) : color;
-
-  static const heroGradient = LinearGradient(
-    begin: AlignmentDirectional.topStart,
-    end: AlignmentDirectional.bottomEnd,
-    colors: [Color(0xFF6D5DFC), Color(0xFF4338CA), Color(0xFF312E81)],
-  );
-
-  /// تدرج لكارت حساب بناءً على لونه.
-  static LinearGradient cardGradient(Color c) => LinearGradient(
-        begin: AlignmentDirectional.topStart,
-        end: AlignmentDirectional.bottomEnd,
-        colors: [Color.lerp(c, Colors.white, 0.12)!, Color.lerp(c, Colors.black, 0.35)!],
-      );
 }
 
 const _font = 'IBMPlexSansArabic';
 
-ThemeData buildTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
+ThemeData buildTheme(LookTheme look) {
+  final dark = look.dark;
+  final brightness = dark ? Brightness.dark : Brightness.light;
+  final cardStyle = look.look.card;
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.brand,
+    seedColor: look.palette.hero,
     brightness: brightness,
-    primary: dark ? const Color(0xFF9D92FF) : AppColors.brand,
-    error: AppColors.expense,
-    surface: dark ? const Color(0xFF0E1222) : const Color(0xFFF5F6FB),
-    surfaceContainerLowest: dark ? const Color(0xFF0A0D19) : Colors.white,
-    surfaceContainerLow: dark ? const Color(0xFF151A2E) : Colors.white,
+    primary: look.accent,
+    onPrimary: dark ? LookPalette.night : Colors.white,
+    error: dark ? const Color(0xFFFF8D9F) : AppColors.negative,
+    surface: look.base,
+    surfaceContainerLowest: dark ? const Color(0xFF08101C) : Colors.white,
+    surfaceContainerLow: dark ? const Color(0xFF18253A) : Colors.white,
   );
   final radius = BorderRadius.circular(20);
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: _font, brightness: brightness);
   return base.copyWith(
-    scaffoldBackgroundColor: scheme.surface,
+    extensions: [look],
+    // الخلفية بترسمها Wallpaper ورا كل صفحة.
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: scheme.surfaceContainerLow,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: WallpaperTransitions(FadeForwardsPageTransitionsBuilder(backgroundColor: Colors.transparent)),
+      TargetPlatform.iOS: WallpaperTransitions(CupertinoPageTransitionsBuilder()),
+      TargetPlatform.macOS: WallpaperTransitions(CupertinoPageTransitionsBuilder()),
+      TargetPlatform.windows: WallpaperTransitions(ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent)),
+      TargetPlatform.linux: WallpaperTransitions(ZoomPageTransitionsBuilder(backgroundColor: Colors.transparent)),
+    }),
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: base.textTheme.titleLarge?.copyWith(fontFamily: _font, fontWeight: FontWeight.w700),
+      titleTextStyle: base.textTheme.titleLarge
+          ?.copyWith(fontFamily: _font, fontSize: 20, fontWeight: FontWeight.w700, color: scheme.onSurface),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
-      color: scheme.surfaceContainerLow,
+      color: switch (cardStyle) {
+        LookCard.glass => Colors.white.withValues(alpha: dark ? 0.10 : 0.64),
+        LookCard.solid => scheme.surfaceContainerLow,
+        LookCard.outline => Colors.transparent,
+      },
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: dark ? 0.25 : 0.45)),
+        side: BorderSide(color: scheme.onSurface.withValues(alpha: cardStyle == LookCard.outline ? 0.34 : 0.12)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF1A2036) : const Color(0xFFF0F1F8),
+      fillColor: Color.alphaBlend(scheme.primary.withValues(alpha: 0.08), scheme.surfaceContainerLow),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
@@ -92,27 +91,13 @@ ThemeData buildTheme(Brightness brightness) {
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: scheme.primary,
-      foregroundColor: scheme.onPrimary,
+      backgroundColor: look.palette.hero,
+      foregroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
     chipTheme: base.chipTheme.copyWith(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: scheme.surfaceContainerLow,
-      surfaceTintColor: Colors.transparent,
-      indicatorColor: scheme.primary.withValues(alpha: 0.14),
-      elevation: 0,
-      height: 68,
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => TextStyle(
-          fontFamily: _font,
-          fontSize: 12,
-          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-        ),
-      ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,

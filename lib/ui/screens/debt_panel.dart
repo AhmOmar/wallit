@@ -8,7 +8,7 @@ import '../../state/app_state.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import 'add_transaction_screen.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
 /// جزء حساب الدين في تفاصيل الحساب: الحد الائتماني، أزرار السداد والشراء بالتقسيط، وخطط الأقساط.
@@ -390,7 +390,7 @@ Future<PaySource?> pickPaySource(BuildContext context, {int? suggested}) {
             ListTile(
               leading: IconBadge(icon: iconFor(a.icon), color: Color(a.color)),
               title: Text(a.name),
-              subtitle: Text(s.fmt(s.balanceOf(a.id)), style: TextStyle(color: AppColors.amount(s.balanceOf(a.id)))),
+              subtitle: Text(s.fmt(s.balanceOf(a.id)), style: TextStyle(color: LookTheme.of(context).amount(s.balanceOf(a.id)))),
               trailing: a.id == suggested ? const Icon(Icons.check) : null,
               onTap: () => Navigator.pop(c, PaySource(a.id)),
             ),

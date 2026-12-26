@@ -7,7 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../billing/direct_billing.dart';
 import '../../services/data_tools.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
 /// يقفل التطبيق في نسخة البيع المباشر لو مفيش ترخيص فعّال، ويحدّث الترخيص كل ما المستخدم يرجع للتطبيق.
@@ -100,7 +100,7 @@ class _LicenseScreenState extends State<LicenseScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(gradient: AppColors.heroGradient, borderRadius: BorderRadius.circular(28)),
+              decoration: BoxDecoration(gradient: LookTheme.of(context).hero, borderRadius: BorderRadius.circular(28)),
               child: Column(
                 children: [
                   Icon(icon, size: 56, color: Colors.white),
@@ -134,7 +134,7 @@ class _LicenseScreenState extends State<LicenseScreen> {
             if (b.license != null && b.isPremium)
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.verified, color: AppColors.income),
+                  leading: Icon(Icons.verified, color: LookTheme.of(context).positive),
                   title: Text(switch (b.license!.plan) {
                     'trial' => tr('تجربة مجانية'),
                     'annual' => tr('اشتراك سنوي'),
@@ -180,7 +180,7 @@ class _LicenseScreenState extends State<LicenseScreen> {
             if (_msg != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(_msg!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.expense)),
+                child: Text(_msg!, textAlign: TextAlign.center, style: TextStyle(color: LookTheme.of(context).negative)),
               ),
             if (widget.locked) ...[
               const SizedBox(height: 16),

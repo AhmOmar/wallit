@@ -2,9 +2,10 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/look.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
+import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
 /// يقسّم الحركات (المرتبة الأحدث أولاً) إلى مجموعات، مجموعة لكل يوم.
@@ -22,16 +23,58 @@ List<List<TransactionRecord>> groupByDay(List<TransactionRecord> txs) {
   return groups;
 }
 
-/// كارت يوم: رأس فيه اسم اليوم والتاريخ وإجمالي الوارد والصادر، وتحته حركات اليوم.
+/// حركات يوم: رأس وتحته يا كارت واحد فيه حركات اليوم، يا كارت لكل حركة، حسب اختيار المستخدم.
 class DayCard extends StatelessWidget {
   const DayCard({super.key, required this.date, this.accountId, required this.txs, required this.children});
+  final DateTime date;
+  final int? accountId;
+  final List<TransactionRecord> txs;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final header = DayHeader(date: date, accountId: accountId, txs: txs);
+    if (LookTheme.of(context).look.tx == LookTx.each) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            for (final c in children)
+              Card(margin: const EdgeInsets.only(bottom: 8), clipBehavior: Clip.antiAlias, child: c),
+          ],
+        ),
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredBox(color: scheme.onSurface.withValues(alpha: 0.06), child: header),
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(height: 1, indent: 16, endIndent: 16, color: scheme.outlineVariant.withValues(alpha: 0.5)),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// رأس اليوم: اسمه وتاريخه وإجمالي الوارد والصادر.
+class DayHeader extends StatelessWidget {
+  const DayHeader({super.key, required this.date, this.accountId, required this.txs});
   final DateTime date;
 
   /// لو موجود، الإجمالي من منظور الحساب ده (التحويل الوارد يتحسب داخل).
   /// ولو null (صفحة الحركات العامة) الدخل داخل والمصروف والادخار خارج، والتحويل مش محسوب.
   final int? accountId;
   final List<TransactionRecord> txs;
-  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -62,44 +105,30 @@ class DayCard extends StatelessWidget {
       _ => formatted,
     };
 
-    return Card(
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
         children: [
-          Container(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    label,
-                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (dayIn > 0)
-                  Text(
-                    s.fmt(dayIn, sign: '+'),
-                    style: theme.textTheme.labelMedium?.copyWith(color: accountId != null ? AppColors.positive : AppColors.income, fontWeight: FontWeight.bold),
-                  ),
-                if (dayIn > 0 && dayOut > 0) const SizedBox(width: 10),
-                if (dayOut > 0)
-                  Text(
-                    s.fmt(-dayOut),
-                    style: theme.textTheme.labelMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.bold),
-                  ),
-              ],
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Divider(height: 1, indent: 16, endIndent: 16, color: scheme.outlineVariant.withValues(alpha: 0.5)),
-            children[i],
-          ],
+          if (dayIn > 0)
+            Text(
+              s.fmt(dayIn, sign: '+'),
+              style: theme.textTheme.labelMedium
+                  ?.copyWith(color: LookTheme.of(context).positive, fontWeight: FontWeight.bold),
+            ),
+          if (dayIn > 0 && dayOut > 0) const SizedBox(width: 10),
+          if (dayOut > 0)
+            Text(
+              s.fmt(-dayOut),
+              style: theme.textTheme.labelMedium?.copyWith(color: scheme.error, fontWeight: FontWeight.bold),
+            ),
         ],
       ),
     );

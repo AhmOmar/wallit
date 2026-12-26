@@ -6,7 +6,7 @@ import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'categories_screen.dart' show askText;
-import '../theme.dart';
+import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
 class SavingsAssetsScreen extends StatefulWidget {
@@ -61,7 +61,7 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
               title: Text(tr('صافي الثروة')),
               subtitle: Text(tr('أرصدة الحسابات + المدخرات + الأصول')),
               trailing: Text(s.fmt(_netWorth),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: AppColors.amount(_netWorth))),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: LookTheme.of(context).amount(_netWorth))),
             ),
           ),
           ListTile(
@@ -121,7 +121,7 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
               leading: const Icon(Icons.diamond_outlined),
               title: Text(a.name),
               subtitle: Text(assetTypeNames[a.type] ?? a.type),
-              trailing: Text(s.fmt(a.currentValue), style: TextStyle(color: AppColors.amount(a.currentValue))),
+              trailing: Text(s.fmt(a.currentValue), style: TextStyle(color: LookTheme.of(context).amount(a.currentValue))),
               onTap: () async {
                 final v = Money.parse(await askText(context, tr('تحديث قيمة {0}', [a.name])) ?? '');
                 if (v != null) await _do(() => s.repo.updateAssetValue(a.id, v));

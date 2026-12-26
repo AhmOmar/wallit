@@ -27,7 +27,8 @@ class IconBadge extends StatelessWidget {
         color: color.withValues(alpha: dark ? 0.25 : 0.14),
         borderRadius: BorderRadius.circular(size * 0.32),
       ),
-      child: Icon(icon, color: color, size: size * 0.52),
+      // الألوان الغامقة (زي البني) مش بتبان على الداكن، فبنفتّحها.
+      child: Icon(icon, color: dark ? Color.lerp(color, Colors.white, 0.4) : color, size: size * 0.52),
     );
     return onTap == null ? box : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(size * 0.32), child: box);
   }

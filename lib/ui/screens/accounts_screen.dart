@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../state/app_state.dart';
-import '../theme.dart';
-import '../widgets/amount_badge.dart';
+import '../look_theme.dart';
+import '../widgets/amount_text.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/icons.dart';
 import '../widgets/day_card.dart';
@@ -22,14 +22,17 @@ class AccountsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     final scheme = Theme.of(context).colorScheme;
+    final look = LookTheme.of(context);
+    final ink = look.softInk(look.palette.hero).withValues(alpha: 0.85);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 96),
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 8, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 8, 0),
           child: Row(
             children: [
-              Expanded(child: Text(tr('حساباتي'), style: Theme.of(context).textTheme.headlineSmall)),
+              Expanded(child: Text(tr('حساباتي'),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800))),
               IconButton(
                 tooltip: tr('تحويل بين حسابات'),
                 icon: const Icon(Icons.swap_horiz),
@@ -52,24 +55,28 @@ class AccountsScreen extends StatelessWidget {
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(gradient: AppColors.heroGradient, borderRadius: BorderRadius.circular(28)),
+          decoration: BoxDecoration(
+            gradient: look.softCard(look.palette.hero),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: look.softBorder(look.palette.hero)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tr('إجمالي الأرصدة'), style: TextStyle(color: Colors.white70)),
+              Text(tr('إجمالي الأرصدة'), style: TextStyle(color: ink)),
               const SizedBox(height: 6),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: AmountBadge(
+                child: AmountText(
                   s.fmt(s.totalBalance),
                   s.totalBalance,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
-              Text(tr('{0} حساب', [s.accounts.length]), style: const TextStyle(color: Colors.white70)),
+              Text(tr('{0} حساب', [s.accounts.length]), style: TextStyle(color: ink)),
               if (s.totalOwed > 0)
                 Text(tr('منها مستحق على البطاقات وتطبيقات التمويل: {0}', [s.fmt(s.totalOwed)]),
-                    style: const TextStyle(color: Colors.white70)),
+                    style: TextStyle(color: ink)),
             ],
           ),
         ),
@@ -117,7 +124,7 @@ class _BalanceText extends StatelessWidget {
     final style = TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w700,
-        color: balance < 0 ? errorColor : (balance > 0 ? AppColors.positive : null));
+        color: balance < 0 ? errorColor : (balance > 0 ? LookTheme.of(context).positive : null));
     if (!account.isLiability || balance > 0) return Text(s.fmt(balance), style: style);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -250,15 +257,15 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> {
                           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: account.isLiability && balance <= 0
-                                  ? AppColors.amount(-balance)
-                                  : AppColors.amount(balance, balance > 0 ? AppColors.positive : null)),
+                                  ? LookTheme.of(context).amount(-balance)
+                                  : LookTheme.of(context).amount(balance, balance > 0 ? LookTheme.of(context).positive : null)),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(child: _MiniStat(tr('وارد'), s.fmt(totalIn), AppColors.positive)),
+                            Expanded(child: _MiniStat(tr('وارد'), s.fmt(totalIn), LookTheme.of(context).positive)),
                             Expanded(child: _MiniStat(tr('صادر'), s.fmt(totalOut), Theme.of(context).colorScheme.error)),
-                            Expanded(child: _MiniStat(tr('رصيد افتتاحي'), s.fmt(account.openingBalance), AppColors.amount(account.openingBalance, account.openingBalance > 0 ? AppColors.positive : null))),
+                            Expanded(child: _MiniStat(tr('رصيد افتتاحي'), s.fmt(account.openingBalance), LookTheme.of(context).amount(account.openingBalance, account.openingBalance > 0 ? LookTheme.of(context).positive : null))),
                           ],
                         ),
                       ],
@@ -506,7 +513,7 @@ class _AccountFormState extends State<_AccountForm> {
               leading: IconBadge(icon: iconFor(_icon), color: Color(_color)),
               title: Text(tr('الأيقونة واللون')),
               subtitle: Text(tr('اضغط للاختيار من أكثر من 300 أيقونة')),
-              trailing: const Icon(Icons.chevron_left),
+              trailing: const Icon(Icons.chevron_right),
               onTap: () async {
                 final r = await showIconPicker(context, icon: _icon, color: _color);
                 if (r != null) {

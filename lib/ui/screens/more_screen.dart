@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -9,7 +10,8 @@ import '../widgets/icon_picker.dart';
 import '../../services/data_tools.dart';
 import '../../services/auto_backup.dart';
 import 'auto_backup_screen.dart';
-import 'budgets_screen.dart';
+import 'appearance_screen.dart';
+import 'bills_screen.dart';
 import 'categories_screen.dart';
 import 'lock_gate.dart';
 import '../../billing/direct_billing.dart';
@@ -28,9 +30,11 @@ class MoreScreen extends StatelessWidget {
     final s = context.watch<AppState>();
     final startDay = s.settings.monthStartDay;
     final sample = FinancialPeriod.forDate(DateTime.now(), startDay);
-    return ListView(
+    return Scaffold(
+      appBar: AppBar(title: Text(tr('المزيد'))),
+      body: ListView(
+        padding: EdgeInsets.only(bottom: 16 + MediaQuery.paddingOf(context).bottom),
       children: [
-        ListTile(title: Text(tr('المزيد'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
         ListTile(
           leading: const IconBadge(icon: Icons.workspace_premium, color: Color(0xFFF59E0B)),
           title: const Text('WaLLIt Premium'),
@@ -39,7 +43,7 @@ class MoreScreen extends StatelessWidget {
               : tr('ابدأ تجربتك المجانية 7 أيام')),
           onTap: () => s.billing is DirectBilling ? openLicenseScreen(context) : openPaywall(context),
         ),
-        ListTile(
+        if (!kIsWeb) ListTile(
           leading: const IconBadge(icon: Icons.sms_outlined, color: Color(0xFF14B8A6)),
           title: Text(tr('عمليات من رسايل البنوك')),
           subtitle: Text(s.pendingImports > 0
@@ -48,10 +52,10 @@ class MoreScreen extends StatelessWidget {
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsImportsScreen())),
         ),
         ListTile(
-          leading: const IconBadge(icon: Icons.donut_large, color: Color(0xFFF97316)),
-          title: Text(tr('الميزانيات')),
-          subtitle: Text(tr('حد شهري لكل فئة مع تنبيه قبل ما تتخطاه')),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BudgetsScreen())),
+          leading: const IconBadge(icon: Icons.notifications_outlined, color: Color(0xFFF97316)),
+          title: Text(tr('الفواتير')),
+          subtitle: Text(tr('الفواتير والأقساط ومواعيدها')),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BillsScreen())),
         ),
         ListTile(
           leading: const IconBadge(icon: Icons.bar_chart, color: Color(0xFF6366F1)),
@@ -90,18 +94,8 @@ class MoreScreen extends StatelessWidget {
         ListTile(
           leading: const IconBadge(icon: Icons.palette_outlined, color: Color(0xFFEC4899)),
           title: Text(tr('المظهر')),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'light', label: Text(tr('فاتح')), icon: Icon(Icons.light_mode_outlined)),
-                ButtonSegment(value: 'dark', label: Text(tr('داكن')), icon: Icon(Icons.dark_mode_outlined)),
-                ButtonSegment(value: 'system', label: Text(tr('تلقائي')), icon: Icon(Icons.brightness_auto_outlined)),
-              ],
-              selected: {s.settings.themeMode},
-              onSelectionChanged: (v) => s.setThemeMode(v.first),
-            ),
-          ),
+          subtitle: Text(tr('اللون والخلفية والكروت وفاتح أو داكن')),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppearanceScreen())),
         ),
         ListTile(
           leading: const IconBadge(icon: Icons.currency_exchange, color: Color(0xFF10B981)),
@@ -170,6 +164,7 @@ class MoreScreen extends StatelessWidget {
           subtitle: Text(tr('لا نرسل أي بيانات مالية لأي خادم. احتفظ بنسخة احتياطية بانتظام.')),
         ),
       ],
+      ),
     );
   }
 }
