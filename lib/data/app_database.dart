@@ -14,7 +14,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 9;
+  static const schemaVersion = 10;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -86,7 +86,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -131,6 +131,11 @@ class AppDatabase {
     }
     if (from < 9) {
       for (final sql in migrationV9) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 10) {
+      for (final sql in migrationV10) {
         await db.execute(sql);
       }
     }
@@ -303,6 +308,12 @@ const migrationV9 = <String>[
   "ALTER TABLE settings ADD COLUMN look_card TEXT NOT NULL DEFAULT 'glass'",
   "ALTER TABLE settings ADD COLUMN look_tx TEXT NOT NULL DEFAULT 'each'",
   'CREATE TABLE wallpaper (id INTEGER PRIMARY KEY CHECK (id = 1), bytes BLOB NOT NULL)',
+];
+
+/// الإصدار 10: لون فئة "تعليم" الافتراضية من الفوشيا (0xFF8E24AA) للأخضر (0xFF388E3C).
+/// اللي غيّر اللون بنفسه لونه بيفضل زي ما هو.
+const migrationV10 = <String>[
+  "UPDATE categories SET color = 4281896508 WHERE is_default = 1 AND icon = 'education' AND color = 4287505578",
 ];
 
 /// بنية الجداول - الإصدار 1.

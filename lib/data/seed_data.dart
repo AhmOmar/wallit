@@ -21,7 +21,7 @@ const seedExpenseCategories = <SeedCategory>[
   SeedCategory('طعام', 'food', 0xFFEF6C00, ['بقالة وسوبرماركت', 'مطاعم', 'قهوة ووجبات خفيفة']),
   SeedCategory('مواصلات', 'transport', 0xFF1E88E5, ['وقود', 'مواصلات عامة', 'تاكسي وتطبيقات', 'صيانة السيارة', 'تأمين السيارة']),
   SeedCategory('صحة', 'health', 0xFFE53935, ['كشف طبي', 'أدوية', 'تحاليل وأشعة', 'تأمين صحي']),
-  SeedCategory('تعليم', 'education', 0xFF8E24AA, ['رسوم دراسية', 'كتب وأدوات', 'دورات تدريبية']),
+  SeedCategory('تعليم', 'education', 0xFF388E3C, ['رسوم دراسية', 'كتب وأدوات', 'دورات تدريبية']),
   SeedCategory('اتصالات', 'phone', 0xFF3949AB, ['هاتف محمول', 'إنترنت', 'اشتراكات رقمية']),
   SeedCategory('ترفيه', 'entertainment', 0xFFD81B60, ['خروجات', 'سفر ورحلات', 'هوايات']),
   SeedCategory('ملابس', 'clothes', 0xFF00ACC1, ['ملابس', 'أحذية', 'إكسسوارات']),
