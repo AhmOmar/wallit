@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -10,6 +9,7 @@ import '../look_theme.dart';
 import '../theme.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/amount_text.dart';
+import '../widgets/expense_pie.dart';
 import '../widgets/icons.dart';
 import '../widgets/period_header.dart';
 import '../widgets/motion.dart';
@@ -155,37 +155,18 @@ class DashboardScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   children: [
-                    SizedBox(
-                      height: 180,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          PieChart(
-                            PieChartData(
-                              sectionsSpace: 3,
-                              centerSpaceRadius: 58,
-                              sections: [
-                                for (final c in sum.expenseByCategory)
-                                  PieChartSectionData(
-                                    value: c.total.toDouble(),
-                                    color: Color(c.color),
-                                    radius: 26,
-                                    showTitle: false,
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(tr('المصروف'), style: theme.textTheme.labelMedium),
-                              Text(s.fmt(sum.expense),
-                                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                            ],
-                          ),
-                        ],
-                      ),
+                    Row(
+                      children: [
+                        Expanded(child: Text(tr('المصروف'), style: theme.textTheme.labelLarge)),
+                        Text(s.fmt(sum.expense),
+                            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      ],
                     ),
+                    const SizedBox(height: 16),
+                    ExpensePie(slices: [
+                      for (final c in sum.expenseByCategory)
+                        PieSlice(c.name.isEmpty ? tr('بدون فئة') : c.name, c.total, Color(c.color)),
+                    ]),
                     const SizedBox(height: 12),
                     for (final c in sum.expenseByCategory)
                       InkWell(

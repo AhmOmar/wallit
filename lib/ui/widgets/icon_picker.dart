@@ -27,8 +27,14 @@ class IconBadge extends StatelessWidget {
         color: color.withValues(alpha: dark ? 0.25 : 0.14),
         borderRadius: BorderRadius.circular(size * 0.32),
       ),
-      // الألوان الغامقة (زي البني) مش بتبان على الداكن، فبنفتّحها.
-      child: Icon(icon, color: dark ? Color.lerp(color, Colors.white, 0.4) : color, size: size * 0.52),
+      // الألوان الغامقة (زي البرجاندي) مش بتبان على الداكن فبنفتّحها، والفاتحة (زي الأصفر) بنغمّقها على الفاتح.
+      child: Icon(icon,
+          color: dark
+              ? Color.lerp(color, Colors.white, 0.4)
+              : color.computeLuminance() > 0.4
+                  ? Color.lerp(color, Colors.black, 0.4)
+                  : color,
+          size: size * 0.52),
     );
     return onTap == null ? box : InkWell(onTap: onTap, borderRadius: BorderRadius.circular(size * 0.32), child: box);
   }
@@ -119,7 +125,10 @@ class _IconPickerSheetState extends State<_IconPickerSheet> {
                               width: 3,
                             ),
                           ),
-                          child: _color == c ? const Icon(Icons.check, size: 18, color: Colors.white) : null,
+                          child: _color == c
+                              ? Icon(Icons.check,
+                                  size: 18, color: inkOn(Color(c)))
+                              : null,
                         ),
                       ),
                     ),

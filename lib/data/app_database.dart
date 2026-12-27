@@ -14,7 +14,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 9;
+  static const schemaVersion = 10;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -86,7 +86,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -131,6 +131,11 @@ class AppDatabase {
     }
     if (from < 9) {
       for (final sql in migrationV9) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 10) {
+      for (final sql in migrationV10) {
         await db.execute(sql);
       }
     }
@@ -304,6 +309,58 @@ const migrationV9 = <String>[
   "ALTER TABLE settings ADD COLUMN look_tx TEXT NOT NULL DEFAULT 'each'",
   'CREATE TABLE wallpaper (id INTEGER PRIMARY KEY CHECK (id = 1), bytes BLOB NOT NULL)',
 ];
+
+/// الإصدار 10: ألوان الفئات والبنود بقت من لوحة الألوان الجديدة (من غير فوشيا وبنفسجي).
+/// كل لون قديم بيتحول لأقرب لون جديد، وأي لون مش في الجدول بيفضل زي ما هو.
+final migrationV10 = <String>[
+  for (final table in ['categories', 'items'])
+    'UPDATE $table SET color = CASE color '
+        '${[for (final e in _recolorV10.entries) 'WHEN ${e.key} THEN ${e.value}'].join(' ')} '
+        'ELSE color END',
+];
+
+const _recolorV10 = <int, int>{
+  // ألوان الفئات الافتراضية القديمة
+  0xFF6D4C41: 0xFF78909C,
+  0xFF1E88E5: 0xFF1565C0,
+  0xFF8E24AA: 0xFF388E3C,
+  0xFF3949AB: 0xFF29B6F6,
+  0xFFD81B60: 0xFFFBC02D,
+  0xFF00ACC1: 0xFF90CAF9,
+  0xFF455A64: 0xFF8E1B3A,
+  0xFF757575: 0xFFB0BEC5,
+  0xFF00897B: 0xFF29B6F6,
+  0xFF5D4037: 0xFFEF6C00,
+  // ألوان لوحة الاختيار القديمة
+  0xFF10B981: 0xFF66BB6A,
+  0xFF059669: 0xFF388E3C,
+  0xFF14B8A6: 0xFF66BB6A,
+  0xFF0D9488: 0xFF2E7D32,
+  0xFF06B6D4: 0xFF4FC3F7,
+  0xFF0EA5E9: 0xFF29B6F6,
+  0xFF3B82F6: 0xFF1E88E5,
+  0xFF2563EB: 0xFF1565C0,
+  0xFF6366F1: 0xFF64B5F6,
+  0xFF4F46E5: 0xFF0D47A1,
+  0xFF8B5CF6: 0xFF64B5F6,
+  0xFF7C3AED: 0xFF0D47A1,
+  0xFFA855F7: 0xFF90CAF9,
+  0xFFD946EF: 0xFFA63A50,
+  0xFFEC4899: 0xFFA63A50,
+  0xFFDB2777: 0xFF8E1B3A,
+  0xFFF43F5E: 0xFFEF5350,
+  0xFFE11D48: 0xFFE53935,
+  0xFFEF4444: 0xFFE53935,
+  0xFFF97316: 0xFFEF6C00,
+  0xFFF59E0B: 0xFFFFA726,
+  0xFFEAB308: 0xFFFBC02D,
+  0xFF84CC16: 0xFF66BB6A,
+  0xFF22C55E: 0xFF388E3C,
+  0xFF78716C: 0xFF78909C,
+  0xFF1E293B: 0xFF475569,
+  0xFF92400E: 0xFFD84315,
+  0xFF9F1239: 0xFF8E1B3A,
+};
 
 /// بنية الجداول - الإصدار 1.
 /// المبالغ: INTEGER بوحدة ×1000 (انظر core/money.dart).
