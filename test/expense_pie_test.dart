@@ -7,7 +7,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wallit/data/app_database.dart';
+import 'package:wallit/data/seed_data.dart';
 import 'package:wallit/ui/widgets/expense_pie.dart';
+import 'package:wallit/ui/widgets/icons.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -71,27 +73,47 @@ void main() {
     }
   }
 
-  test('ترقية الإصدار 9 إلى 10: لون تعليم الافتراضي بيتغير، واللون اللي المستخدم اختاره لأ', () async {
-    for (final (before, after) in [(0xFF8E24AA, 0xFF388E3C), (0xFFD946EF, 0xFFD946EF)]) {
-      final path = '${Directory.systemTemp.createTempSync().path}/v9.db';
-      final v9 = await databaseFactoryFfi.openDatabase(path,
-          options: OpenDatabaseOptions(
-            version: 9,
-            onCreate: (d, _) async {
-              for (final sql in [
-                ...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5,
-                ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9,
-              ]) {
-                await d.execute(sql);
-              }
-              await AppDatabase.seed(d);
-            },
-          ));
-      await v9.update('categories', {'color': before}, where: "icon = 'education'");
-      await v9.close();
-      final up = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
-      expect((await up.db.query('categories', where: "icon = 'education'")).single['color'], after);
-      await up.close();
+  test('ترقية الإصدار 9 إلى 10: الألوان القديمة بتتحول للوحة الجديدة، والبند اللي بيورث لونه بيفضل كده', () async {
+    final path = '${Directory.systemTemp.createTempSync().path}/v9.db';
+    final v9 = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 9,
+          onCreate: (d, _) async {
+            for (final sql in [
+              ...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5,
+              ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9,
+            ]) {
+              await d.execute(sql);
+            }
+            await AppDatabase.seed(d);
+          },
+        ));
+    // 0xFF1E88E5 لون قديم وجديد في نفس الوقت: التحويل مرة واحدة بس.
+    const colors = {
+      'education': (0xFF8E24AA, 0xFF388E3C),
+      'entertainment': (0xFFD946EF, 0xFFA63A50),
+      'transport': (0xFF3B82F6, 0xFF1E88E5),
+      'food': (0xFF123456, 0xFF123456),
+    };
+    for (final MapEntry(key: icon, value: (before, _)) in colors.entries) {
+      await v9.update('categories', {'color': before}, where: 'icon = ?', whereArgs: [icon]);
     }
+    await v9.update('items', {'color': 0xFFEC4899}, where: 'id = 1');
+    await v9.close();
+    final up = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    for (final MapEntry(key: icon, value: (_, after)) in colors.entries) {
+      expect((await up.db.query('categories', where: 'icon = ?', whereArgs: [icon])).single['color'], after, reason: icon);
+    }
+    expect((await up.db.query('items', where: 'id = 1')).single['color'], 0xFFA63A50);
+    expect((await up.db.query('items', where: 'id = 2')).single['color'], isNull);
+    await up.close();
+  });
+
+  test('الفئات الافتراضية من اللوحة، وكل فئة مصروف لونها مختلف', () {
+    for (final c in [...seedIncomeCategories, ...seedExpenseCategories]) {
+      expect(paletteColors, contains(c.color), reason: c.name);
+    }
+    expect({for (final c in seedExpenseCategories) c.color}.length, seedExpenseCategories.length);
+    expect(paletteColors.toSet().length, paletteColors.length);
   });
 }

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/l10n.dart';
+import 'icons.dart';
 
 class PieSlice {
   const PieSlice(this.name, this.value, this.color);
@@ -98,7 +99,7 @@ class PieLayout {
 
     // أشكال الكلام جوه الشريحة بالترتيب: الخط الأكبر الأول، والاسم في سطر وبعدها في سطرين.
     Iterable<List<TextPainter>> inside(PieSlice s, double radius) sync* {
-      final ink = s.color.computeLuminance() > 0.4 ? Colors.black87 : Colors.white;
+      final ink = inkOn(s.color);
       final words = s.name.trim().split(RegExp(r'\s+'));
       final half = (words.length / 2).ceil();
       for (final size in const [12.0, 11.0, 10.0]) {

@@ -129,12 +129,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
       return Padding(
         padding: const EdgeInsetsDirectional.only(end: 8),
         child: ChoiceChip(
-          avatar: Icon(icon, size: 18, color: selected ? Colors.white : color),
+          avatar: Icon(icon, size: 18, color: selected ? inkOn(color) : color),
           label: Text(label),
           selected: selected,
           showCheckmark: false,
           selectedColor: color,
-          labelStyle: TextStyle(color: selected ? Colors.white : null, fontWeight: FontWeight.w600),
+          labelStyle: TextStyle(color: selected ? inkOn(color) : null, fontWeight: FontWeight.w600),
           onSelected: (_) => setState(() => _accountId = id),
         ),
       );
@@ -224,12 +224,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                           color: sl.color,
                           radius: 48,
                           title: total == 0 || sl.total / total < 0.05 ? '' : pct(sl.total),
-                          titleStyle: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                            shadows: [Shadow(color: Colors.black38, blurRadius: 2)],
-                          ),
+                          titleStyle: TextStyle(color: inkOn(sl.color), fontWeight: FontWeight.w700, fontSize: 12),
                         ),
                     ],
                   ),

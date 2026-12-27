@@ -378,7 +378,7 @@ class _AccountFormState extends State<_AccountForm> {
   late final _last4 = TextEditingController(text: widget.account?.cardLast4.join(', ') ?? '');
   late String _type = widget.account?.type ?? 'bank';
   late String _icon = widget.account?.icon ?? accountTypeIcons['bank']!;
-  late int _color = widget.account?.color ?? paletteColors[6];
+  late int _color = widget.account?.color ?? paletteColors[3];
 
   static String _plain(int minor) {
     final v = Money.fromMinor(minor);

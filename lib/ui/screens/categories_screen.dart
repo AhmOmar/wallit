@@ -172,7 +172,7 @@ class _CategoryList extends StatelessWidget {
           label: Text(tr('إضافة فئة')),
           onPressed: () async {
             final r = await showNamedIconForm(context,
-                title: tr('فئة جديدة'), icon: 'other', color: paletteColors[type == 'income' ? 0 : 9]);
+                title: tr('فئة جديدة'), icon: 'other', color: paletteColors[type == 'income' ? 0 : 3]);
             if (r != null) await s.run((repo) => repo.addCategory(r.name, type, icon: r.icon, color: r.color));
           },
         ),
