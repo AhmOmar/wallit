@@ -1,0 +1,375 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/money.dart';
+import '../../data/models.dart';
+import '../../l10n/l10n.dart';
+import '../../services/metal_prices.dart';
+import '../../state/app_state.dart';
+import '../look_theme.dart';
+import '../widgets/icons.dart';
+
+/// الرقم من غير أصفار زيادة: 10000 ← "10"، 15550 ← "15.55".
+String plainNumber(int minor) => NumberFormat('0.###', 'en').format(Money.fromMinor(minor));
+
+/// "عيار 21" للذهب، و"عيار 925" للفضة.
+String purityLabel(int purity) => isEnglish && purity > 24 ? '$purity' : tr('عيار {0}', [purity]);
+
+/// سطر السبيكة في قايمة الأصول: الوزن والعيار، والمكسب أو الخسارة لو سعر الشراء متسجل.
+class MetalAssetTile extends StatelessWidget {
+  const MetalAssetTile(this.asset, {super.key, required this.onTap, required this.onLongPress});
+  final Asset asset;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final look = LookTheme.of(context);
+    final gain = asset.gain;
+    final paid = asset.purchaseValue ?? 0;
+    final percent = paid > 0 && gain != null ? ' (${(gain.abs() * 100 / paid).toStringAsFixed(1)}%)' : '';
+    return ListTile(
+      leading: const Icon(Icons.diamond_outlined),
+      title: Text(asset.name),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text([
+            assetTypeNames[asset.type] ?? asset.type,
+            if (asset.isWeighed) ...[tr('{0} جم', [plainNumber(asset.weight!)]), purityLabel(asset.purity!)],
+          ].join(' • ')),
+          if (gain != null)
+            Text(
+              gain < 0
+                  ? tr('خسارة {0}', ['${s.fmt(-gain)}$percent'])
+                  : tr('مكسب {0}', ['${s.fmt(gain)}$percent']),
+              style: TextStyle(color: look.amount(gain, look.positive)),
+            ),
+        ],
+      ),
+      trailing: Text(s.fmt(asset.currentValue), style: TextStyle(color: look.amount(asset.currentValue))),
+      onTap: onTap,
+      onLongPress: onLongPress,
+    );
+  }
+}
+
+/// كارت سعر الجرام لكل عيار عند المستخدم، ومصدره ووقته.
+class MetalPricesCard extends StatefulWidget {
+  const MetalPricesCard({super.key, required this.assets, required this.onChanged});
+  final List<Asset> assets;
+
+  /// بعد أي تغيير في الأسعار (قيمة السبايك اتغيرت).
+  final Future<void> Function() onChanged;
+
+  @override
+  State<MetalPricesCard> createState() => _MetalPricesCardState();
+}
+
+class _MetalPricesCardState extends State<MetalPricesCard> {
+  bool _busy = false;
+
+  Future<void> _refresh() async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    var ok = false;
+    try {
+      ok = await context.read<AppState>().refreshMetalPrices(force: true);
+      await widget.onChanged();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!ok) messenger.showSnackBar(SnackBar(content: Text(tr('معرفناش نجيب السعر الجديد. جرّب تاني أو اكتبه بنفسك.'))));
+  }
+
+  Future<void> _edit(MetalKey key, MetalPrice? price) async {
+    final s = context.read<AppState>();
+    final c = TextEditingController(text: price?.value == null ? '' : plainNumber(price!.value!));
+    // (سعر جديد) أو (null = ارجع لسعر النت). إلغاء الحوار بيرجع null من غير record.
+    final result = await showDialog<(int?,)>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${assetTypeNames[key.metal]} ${purityLabel(key.purity)}'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: tr('سعر الجرام'), helperText: tr('السعر اللي التاجر يشتري بيه منك'), helperMaxLines: 2),
+        ),
+        actions: [
+          if (price?.isManual ?? false)
+            TextButton(onPressed: () => Navigator.pop(ctx, (null,)), child: Text(tr('ارجع للسعر التلقائي'))),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('إلغاء'))),
+          FilledButton(
+            onPressed: () {
+              final v = Money.parse(c.text);
+              if (v != null && v > 0) Navigator.pop(ctx, (v,));
+            },
+            child: Text(tr('حفظ')),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    await s.run((r) => r.setManualMetalPrice(s.settings.currencyCode, key, result.$1));
+    await widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final keys = {
+      for (final a in widget.assets)
+        if (a.isWeighed) (metal: a.type, purity: a.purity!),
+    }.toList()
+      ..sort((a, b) => a.metal == b.metal ? b.purity.compareTo(a.purity) : a.metal.compareTo(b.metal));
+    if (keys.isEmpty) return const SizedBox.shrink();
+    final small = Theme.of(context).textTheme.bodySmall;
+    final auto = {for (final k in keys) if (s.metalPrices[k] case final p? when !p.isManual && p.auto != null) k.metal};
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              dense: true,
+              title: Text(tr('سعر الجرام النهارده'), style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(tr('سعر البيع للتاجر، من غير مصنعية')),
+              trailing: !s.hasLiveMetalPrices
+                  ? null
+                  : IconButton(
+                      tooltip: tr('تحديث الأسعار'),
+                      onPressed: _busy ? null : _refresh,
+                      icon: _busy
+                          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh),
+                    ),
+            ),
+            for (final k in keys)
+              ListTile(
+                dense: true,
+                title: Text('${assetTypeNames[k.metal]} ${purityLabel(k.purity)}'),
+                subtitle: Text(_status(s.metalPrices[k])),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (s.metalPrices[k]?.value case final v?) Text(s.fmt(v)),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.edit_outlined, size: 18),
+                ]),
+                onTap: () => _edit(k, s.metalPrices[k]),
+              ),
+            if (auto.contains('gold'))
+              _SourceLink(tr('سعر الذهب: السوق المصري. المصدر: جراماتي (gramaty.app)'), 'https://gramaty.app/prices', small),
+            if (auto.contains('silver'))
+              _SourceLink(tr('سعر الفضة: تقدير من السعر العالمي والدولار. المصدر: xaus.com'), 'https://xaus.com', small),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _status(MetalPrice? p) {
+    if (p?.value == null) return tr('اضغط واكتب السعر');
+    if (p!.isManual) return tr('سعر كتبته بنفسك');
+    return tr('آخر تحديث {0}', [DateFormat('d MMM، h:mm a', lc).format(p.asOf!.toLocal())]);
+  }
+}
+
+class _SourceLink extends StatelessWidget {
+  const _SourceLink(this.text, this.url, this.style);
+  final String text;
+  final String url;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Text(text, style: style?.copyWith(decoration: TextDecoration.underline)),
+        ),
+      );
+}
+
+/// نموذج إضافة أو تعديل ذهب أو فضة. يرجع true لو اتحفظ.
+Future<bool> showMetalForm(BuildContext context, {required String type, Asset? asset}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _MetalForm(type, asset),
+    ) ??
+    false;
+
+class _MetalForm extends StatefulWidget {
+  const _MetalForm(this.type, this.asset);
+  final String type;
+  final Asset? asset;
+
+  @override
+  State<_MetalForm> createState() => _MetalFormState();
+}
+
+class _MetalFormState extends State<_MetalForm> {
+  late final _name = TextEditingController(text: widget.asset?.name);
+  late final _weight = _numberField(widget.asset?.weight);
+  late final _purchase = _numberField(widget.asset?.purchaseValue);
+  late final _value = _numberField(widget.asset?.currentValue);
+  final _gram = TextEditingController();
+  late int _purity = widget.asset?.purity ?? metalPurities[widget.type]!.first;
+  bool _saving = false;
+  bool _loadingPrice = false;
+  String? _error;
+
+  TextEditingController _numberField(int? minor) =>
+      TextEditingController(text: minor == null ? '' : plainNumber(minor));
+
+  MetalKey get _key => (metal: widget.type, purity: _purity);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrice();
+  }
+
+  Future<void> _loadPrice() async {
+    _loadingPrice = true;
+    try {
+      await context.read<AppState>().refreshMetalPrices(metals: {widget.type});
+    } catch (_) {
+      // من غير سعر: المستخدم يكتبه بنفسه.
+    } finally {
+      if (mounted) setState(() => _loadingPrice = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_name, _weight, _purchase, _value, _gram]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final s = context.read<AppState>();
+    final hasWeight = _weight.text.trim().isNotEmpty;
+    final weight = hasWeight ? Money.parse(_weight.text) : null;
+    final hasPurchase = _purchase.text.trim().isNotEmpty;
+    final purchase = hasPurchase ? Money.parse(_purchase.text) : null;
+    final known = s.metalPrices[_key]?.value;
+    final gram = hasWeight && known == null ? Money.parse(_gram.text) : null;
+    final value = hasWeight ? 0 : Money.parse(_value.text);
+    String? error;
+    if (hasWeight && (weight == null || weight == 0)) {
+      error = tr('اكتب الوزن بالجرام، زي 10 أو 2.5');
+    } else if (hasPurchase && purchase == null) {
+      error = tr('سعر الشراء مش رقم صحيح');
+    } else if (hasWeight && known == null && (gram == null || gram == 0)) {
+      error = tr('اكتب سعر الجرام النهارده');
+    } else if (value == null) {
+      error = tr('اكتب الوزن، أو القيمة الحالية لو مش عارفه');
+    }
+    if (error != null) return setState(() => _error = error);
+
+    setState(() => _saving = true);
+    final currency = s.settings.currencyCode;
+    final typed = _name.text.trim();
+    final name = typed.isNotEmpty
+        ? typed
+        : weight == null
+            ? assetTypeNames[widget.type]!
+            : '${assetTypeNames[widget.type]} ${tr('{0} جم', [plainNumber(weight)])}';
+    try {
+      await s.run((r) async {
+        if (gram != null) await r.setManualMetalPrice(currency, _key, gram);
+        await r.saveMetalAsset(
+          id: widget.asset?.id,
+          name: name,
+          type: widget.type,
+          currency: currency,
+          weight: weight,
+          purity: _purity,
+          purchaseValue: purchase,
+          currentValue: value!,
+        );
+      });
+      if (mounted) Navigator.pop(context, true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppState>();
+    final weight = Money.parse(_weight.text);
+    final hasWeight = _weight.text.trim().isNotEmpty;
+    final price = s.metalPrices[_key]?.value;
+    const gap = SizedBox(height: 12);
+    Widget number(TextEditingController c, String label, {String? helper}) => TextField(
+          controller: c,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          onChanged: (_) => setState(() => _error = null),
+          decoration: InputDecoration(
+              labelText: label, helperText: helper, helperMaxLines: 2, border: const OutlineInputBorder()),
+        );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(assetTypeNames[widget.type]!, style: Theme.of(context).textTheme.titleLarge),
+            gap,
+            TextField(
+              controller: _name,
+              decoration: InputDecoration(
+                  labelText: tr('الاسم (اختياري)'), hintText: tr('مثال: سبيكة Gold Era'), border: const OutlineInputBorder()),
+            ),
+            gap,
+            number(_weight, tr('الوزن بالجرام')),
+            gap,
+            DropdownButtonFormField<int>(
+              initialValue: _purity,
+              decoration: InputDecoration(labelText: tr('العيار'), border: const OutlineInputBorder()),
+              items: [
+                for (final p in {...metalPurities[widget.type]!, _purity})
+                  DropdownMenuItem(value: p, child: Text(purityLabel(p))),
+              ],
+              onChanged: (v) => setState(() => _purity = v!),
+            ),
+            gap,
+            number(_purchase, tr('إجمالي سعر الشراء (اختياري)'), helper: tr('كل اللي دفعته بالمصنعية، عشان نحسب المكسب أو الخسارة')),
+            gap,
+            if (!hasWeight)
+              number(_value, tr('القيمة الحالية'), helper: tr('بس لو مش عارف الوزن. لو كتبت الوزن هنحسبها لك'))
+            else if (price != null)
+              Text(
+                weight == null
+                    ? tr('سعر الجرام {0}', [s.fmt(price)])
+                    : tr('سعر الجرام {0}، والقيمة {1}', [s.fmt(price), s.fmt((weight * price / 1000).round())]),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              )
+            else if (_loadingPrice)
+              const LinearProgressIndicator()
+            else
+              number(_gram, tr('سعر الجرام النهارده'), helper: tr('السعر اللي التاجر يشتري بيه منك')),
+            if (_error != null) ...[
+              gap,
+              Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+            gap,
+            FilledButton(onPressed: _saving ? null : _save, child: Text(tr('حفظ'))),
+          ],
+        ),
+      ),
+    );
+  }
+}

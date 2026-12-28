@@ -1084,6 +1084,98 @@ class FinanceRepository {
   Future<void> updateAssetValue(int id, int value) =>
       _db.update('assets', {'current_value': value, 'updated_at': _now()}, where: 'id = ?', whereArgs: [id]);
 
+  /// إضافة ذهب أو فضة، أو تعديله لو [id] موجود. لو الوزن متسجل وسعر العيار معروف بعملة [currency]،
+  /// القيمة بتتحسب من السعر بدل [currentValue].
+  Future<void> saveMetalAsset({
+    int? id,
+    required String name,
+    required String type,
+    required String currency,
+    int? weight,
+    int? purity,
+    int? purchaseValue,
+    int currentValue = 0,
+  }) async {
+    final values = <String, Object?>{
+      'name': name,
+      'type': type,
+      'weight': weight,
+      'purity': weight == null ? null : purity,
+      'purchase_value': purchaseValue,
+      'current_value': currentValue,
+      'updated_at': _now(),
+    };
+    if (id == null) {
+      await _db.insert('assets', {...values, 'created_at': _now()});
+    } else {
+      await _db.update('assets', values, where: 'id = ?', whereArgs: [id]);
+    }
+    await _applyMetalPrices(_db, currency);
+  }
+
+  Future<Map<MetalKey, MetalPrice>> getMetalPrices(String currency) async {
+    final rows = await _db.query('metal_prices', where: 'currency = ?', whereArgs: [currency]);
+    return {
+      for (final r in rows)
+        (metal: r['metal'] as String, purity: r['purity'] as int): MetalPrice(
+          auto: r['price'] as int?,
+          asOf: r['as_of'] == null ? null : DateTime.parse(r['as_of'] as String),
+          manual: r['manual_price'] as int?,
+        ),
+    };
+  }
+
+  /// يحفظ أسعار النت ويعيد حساب قيمة السبايك. سعر أقدم من المحفوظ بيتساب.
+  Future<void> saveMetalQuotes(String currency, List<MetalQuote> quotes) => _db.transaction((txn) async {
+        for (final q in quotes) {
+          final asOf = q.asOf.toUtc().toIso8601String();
+          final old = await _metalRow(txn, q.key, currency);
+          final oldAsOf = old?['as_of'] as String?;
+          if (oldAsOf != null && DateTime.parse(oldAsOf).isAfter(q.asOf)) continue;
+          await _putMetalRow(txn, q.key, currency, {'price': q.price, 'as_of': asOf}, exists: old != null);
+        }
+        await _applyMetalPrices(txn, currency);
+      });
+
+  /// سعر جرام كتبه المستخدم. null يرجّع العيار لسعر النت.
+  Future<void> setManualMetalPrice(String currency, MetalKey key, int? price) => _db.transaction((txn) async {
+        final old = await _metalRow(txn, key, currency);
+        await _putMetalRow(txn, key, currency, {'manual_price': price}, exists: old != null);
+        await _applyMetalPrices(txn, currency);
+      });
+
+  Future<Map<String, Object?>?> _metalRow(DatabaseExecutor db, MetalKey key, String currency) async => (await db.query(
+        'metal_prices',
+        where: 'metal = ? AND purity = ? AND currency = ?',
+        whereArgs: [key.metal, key.purity, currency],
+      ))
+          .firstOrNull;
+
+  // من غير ON CONFLICT DO UPDATE عشان SQLite في أندرويد القديم مبيدعمهاش.
+  Future<void> _putMetalRow(DatabaseExecutor db, MetalKey key, String currency, Map<String, Object?> values,
+      {required bool exists}) async {
+    if (exists) {
+      await db.update('metal_prices', values,
+          where: 'metal = ? AND purity = ? AND currency = ?', whereArgs: [key.metal, key.purity, currency]);
+    } else {
+      await db.insert('metal_prices', {'metal': key.metal, 'purity': key.purity, 'currency': currency, ...values});
+    }
+  }
+
+  /// قيمة كل سبيكة = الوزن × سعر الجرام لعيارها. السبيكة اللي عيارها ملوش سعر بتفضل بقيمتها.
+  Future<void> _applyMetalPrices(DatabaseExecutor db, String currency) async {
+    final rows = await db.query('metal_prices',
+        where: 'currency = ? AND COALESCE(manual_price, price) IS NOT NULL', whereArgs: [currency]);
+    for (final r in rows) {
+      final price = (r['manual_price'] ?? r['price']) as int;
+      await db.rawUpdate(
+        'UPDATE assets SET current_value = CAST(ROUND(weight * ? / 1000.0) AS INTEGER), updated_at = ? '
+        'WHERE type = ? AND purity = ? AND weight IS NOT NULL',
+        [price, _now(), r['metal'], r['purity']],
+      );
+    }
+  }
+
   Future<void> deleteAsset(int id) => _db.delete('assets', where: 'id = ?', whereArgs: [id]);
 
   /// صافي الثروة = أرصدة الحسابات + المدخرات + قيمة الأصول.
