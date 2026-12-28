@@ -590,4 +590,12 @@ const enStrings = <String, String>{
   'سعر الجرام {0}': 'Price per gram {0}',
   'سعر الجرام {0}، والقيمة {1}': 'Price per gram {0}, value {1}',
   'فضة': 'Silver',
+  'اكتب اسم الشركة أو التاجر': 'Enter the company or dealer name',
+  'فرق السعر مش رقم صحيح': 'The cashback is not a valid number',
+  'الشركة': 'Company',
+  'من غير شركة (سعر السوق)': 'No company (market price)',
+  'شركة أو تاجر تاني...': 'Another company or dealer...',
+  'اسم الشركة أو التاجر': 'Company or dealer name',
+  'الكاش باك للجرام': 'Cashback per gram',
+  'اللي بيدفعه فوق سعر السوق لو الغلاف مقفول. لو بيدفع أقل من السوق اكتبه بالسالب، زي -20': 'What they pay above the market price for a sealed bar. If they pay less than the market, enter a negative number, e.g. -20',
 };

@@ -326,6 +326,7 @@ final migrationV10 = <String>[
 
 /// الإصدار 11: سبائك الذهب والفضة بالوزن والعيار.
 /// `weight`: الوزن بالجرام ×1000. `purity`: العيار للذهب (24، 21...) أو النقاء للفضة (999، 925).
+/// `dealer`: الشركة أو التاجر. `extra_per_gram`: اللي بيدفعه فوق سعر السوق للجرام (كاش باك)، أو أقل بالسالب.
 /// `metal_prices`: سعر بيع الجرام لكل عيار وعملة. `price` من النت، و`manual_price` كتبه المستخدم وليه الأولوية.
 /// SQLite لا يعدّل قيد CHECK، فنعيد بناء جدول الأصول عشان يقبل نوع 'silver'.
 const migrationV11 = <String>[
@@ -340,6 +341,8 @@ const migrationV11 = <String>[
     note TEXT,
     weight INTEGER CHECK (weight > 0),
     purity INTEGER,
+    dealer TEXT,
+    extra_per_gram INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )''',

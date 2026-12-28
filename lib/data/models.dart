@@ -302,7 +302,12 @@ class Asset {
   /// للذهب والفضة: الوزن بالجرام ×1000، والعيار (أو نقاء الفضة).
   final int? weight;
   final int? purity;
-  const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note, {this.weight, this.purity});
+
+  /// الشركة أو التاجر، وفرق سعره عن السوق للجرام: كاش باك بالموجب، أو أقل من السوق بالسالب.
+  final String? dealer;
+  final int extraPerGram;
+  const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note,
+      {this.weight, this.purity, this.dealer, this.extraPerGram = 0});
 
   bool get isMetal => type == 'gold' || type == 'silver';
 
@@ -321,6 +326,8 @@ class Asset {
         m['note'] as String?,
         weight: m['weight'] as int?,
         purity: m['purity'] as int?,
+        dealer: m['dealer'] as String?,
+        extraPerGram: m['extra_per_gram'] as int,
       );
 }
 

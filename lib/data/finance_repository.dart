@@ -1095,12 +1095,16 @@ class FinanceRepository {
     int? purity,
     int? purchaseValue,
     int currentValue = 0,
+    String? dealer,
+    int extraPerGram = 0,
   }) async {
     final values = <String, Object?>{
       'name': name,
       'type': type,
       'weight': weight,
       'purity': weight == null ? null : purity,
+      'dealer': dealer,
+      'extra_per_gram': weight == null ? 0 : extraPerGram,
       'purchase_value': purchaseValue,
       'current_value': currentValue,
       'updated_at': _now(),
@@ -1162,14 +1166,14 @@ class FinanceRepository {
     }
   }
 
-  /// قيمة كل سبيكة = الوزن × سعر الجرام لعيارها. السبيكة اللي عيارها ملوش سعر بتفضل بقيمتها.
+  /// قيمة كل سبيكة = الوزن × (سعر الجرام لعيارها + فرق الشركة). السبيكة اللي عيارها ملوش سعر بتفضل بقيمتها.
   Future<void> _applyMetalPrices(DatabaseExecutor db, String currency) async {
     final rows = await db.query('metal_prices',
         where: 'currency = ? AND COALESCE(manual_price, price) IS NOT NULL', whereArgs: [currency]);
     for (final r in rows) {
       final price = (r['manual_price'] ?? r['price']) as int;
       await db.rawUpdate(
-        'UPDATE assets SET current_value = CAST(ROUND(weight * ? / 1000.0) AS INTEGER), updated_at = ? '
+        'UPDATE assets SET current_value = CAST(ROUND(weight * MAX(? + extra_per_gram, 0) / 1000.0) AS INTEGER), updated_at = ? '
         'WHERE type = ? AND purity = ? AND weight IS NOT NULL',
         [price, _now(), r['metal'], r['purity']],
       );

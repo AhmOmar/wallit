@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:wallit/data/app_database.dart';
 import 'package:wallit/data/finance_repository.dart';
+import 'package:wallit/services/bullion_dealers.dart';
 import 'package:wallit/services/metal_prices.dart';
 import 'package:wallit/state/app_state.dart';
 import 'package:wallit/ui/screens/savings_assets_screen.dart';
@@ -212,5 +213,54 @@ void main() {
     await t.tap(find.text('حفظ'));
     await settle(t);
     expect((await t.runAsync(repo.getAssets))!.single.currentValue, 7300000);
+  });
+
+  test('الكاش باك المعلن حسب الشركة والوزن', () {
+    expect(knownCashback('BTC', gold24, 10000), 28500);
+    expect(knownCashback('Gold Era', gold24, 250000), 12000);
+    expect(knownCashback('Sam', gold24, 250000), isNull); // مش معروف: المستخدم يكتبه
+    expect(knownCashback('BTC', (metal: 'silver', purity: 999), 50000), 2500);
+    expect(knownCashback('Gold Era', (metal: 'gold', purity: 21), 8000), isNull);
+  });
+
+  Future<void> pick(WidgetTester t, String dealer) async {
+    await t.ensureVisible(find.text('الشركة'));
+    await t.tap(find.byType(DropdownButtonFormField<String?>));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text(dealer).last);
+    await t.pumpAndSettle();
+    await t.tap(find.text(dealer).last);
+    await t.pumpAndSettle();
+  }
+
+  Future<void> save(WidgetTester t) async {
+    await t.ensureVisible(find.text('حفظ'));
+    await t.tap(find.text('حفظ'));
+    await settle(t);
+  }
+
+  testWidgets('اختيار شركة يضيف الكاش باك، وتاجر المستخدم بفرق بالسالب بيظهر المرة الجاية', (t) async {
+    await pumpScreen(t);
+    await openForm(t, 'ذهب');
+    await t.enterText(field('الوزن بالجرام'), '10');
+    await pick(t, 'Gold Era');
+    expect(t.widget<TextField>(field('الكاش باك للجرام')).controller!.text, '28');
+    await save(t);
+    var a = (await t.runAsync(repo.getAssets))!.single;
+    expect((a.dealer, a.extraPerGram, a.currentValue), ('Gold Era', 28000, 64390000));
+
+    await openForm(t, 'ذهب');
+    await t.enterText(field('الوزن بالجرام'), '1');
+    await pick(t, 'شركة أو تاجر تاني...');
+    await t.enterText(field('اسم الشركة أو التاجر'), 'محل الحاج');
+    await t.enterText(field('الكاش باك للجرام'), '-20');
+    await save(t);
+    a = (await t.runAsync(repo.getAssets))!.last;
+    expect((a.dealer, a.currentValue), ('محل الحاج', 6391000));
+
+    await openForm(t, 'ذهب');
+    await t.enterText(field('الوزن بالجرام'), '2');
+    await pick(t, 'محل الحاج');
+    expect(t.widget<TextField>(field('الكاش باك للجرام')).controller!.text, '-20');
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../l10n/l10n.dart';
+import '../../services/bullion_dealers.dart';
 import '../../services/metal_prices.dart';
 import '../../state/app_state.dart';
 import '../look_theme.dart';
@@ -40,6 +43,7 @@ class MetalAssetTile extends StatelessWidget {
           Text([
             assetTypeNames[asset.type] ?? asset.type,
             if (asset.isWeighed) ...[tr('{0} جم', [plainNumber(asset.weight!)]), purityLabel(asset.purity!)],
+            ?asset.dealer,
           ].join(' • ')),
           if (gain != null)
             Text(
@@ -220,6 +224,15 @@ class _MetalFormState extends State<_MetalForm> {
   late final _purchase = _numberField(widget.asset?.purchaseValue);
   late final _value = _numberField(widget.asset?.currentValue);
   final _gram = TextEditingController();
+  final _dealerName = TextEditingController();
+  late final _extra = _numberField(widget.asset?.extraPerGram == 0 ? null : widget.asset?.extraPerGram);
+
+  /// الشركة المختارة: null = سعر السوق من غير شركة، و[_otherDealer] = المستخدم بيكتب اسمها.
+  late String? _dealer = widget.asset?.dealer;
+  static const _otherDealer = '';
+
+  /// شركات كتبها المستخدم في سبايك تانية، وآخر فرق سعر لكل واحدة.
+  Map<String, int> _ownDealers = {};
   late int _purity = widget.asset?.purity ?? metalPurities[widget.type]!.first;
   bool _saving = false;
   bool _loadingPrice = false;
@@ -234,6 +247,33 @@ class _MetalFormState extends State<_MetalForm> {
   void initState() {
     super.initState();
     _loadPrice();
+    _loadOwnDealers();
+  }
+
+  Future<void> _loadOwnDealers() async {
+    final assets = await context.read<AppState>().repo.getAssets();
+    if (!mounted) return;
+    setState(() => _ownDealers = {
+          for (final a in assets)
+            if (a.type == widget.type && a.dealer != null && !bullionDealers.containsKey(a.dealer)) a.dealer!: a.extraPerGram,
+        });
+  }
+
+  /// يملا فرق السعر المعلن للشركة لما الشركة أو الوزن أو العيار يتغير. المستخدم يقدر يعدّله بعدها.
+  void _fillExtra() {
+    final d = _dealer;
+    if (d == null) return _extra.clear();
+    if (d == _otherDealer) return;
+    final v = knownCashback(d, _key, Money.parse(_weight.text)) ?? _ownDealers[d];
+    _extra.text = v == null || v == 0 ? '' : plainNumber(v);
+  }
+
+  /// فرق السعر، ممكن بالسالب. null لو مش رقم.
+  int? get _extraValue {
+    final t = _extra.text.trim();
+    if (t.isEmpty || _dealer == null) return 0;
+    final v = Money.parse(t.replaceFirst(RegExp('^[-−]'), ''));
+    return v == null ? null : (RegExp('^[-−]').hasMatch(t) ? -v : v);
   }
 
   Future<void> _loadPrice() async {
@@ -249,7 +289,7 @@ class _MetalFormState extends State<_MetalForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _weight, _purchase, _value, _gram]) {
+    for (final c in [_name, _weight, _purchase, _value, _gram, _dealerName, _extra]) {
       c.dispose();
     }
     super.dispose();
@@ -265,11 +305,17 @@ class _MetalFormState extends State<_MetalForm> {
     final known = s.metalPrices[_key]?.value;
     final gram = hasWeight && known == null ? Money.parse(_gram.text) : null;
     final value = hasWeight ? 0 : Money.parse(_value.text);
+    final extra = _extraValue;
+    final dealer = _dealer == _otherDealer ? _dealerName.text.trim() : _dealer;
     String? error;
     if (hasWeight && (weight == null || weight == 0)) {
       error = tr('اكتب الوزن بالجرام، زي 10 أو 2.5');
     } else if (hasPurchase && purchase == null) {
       error = tr('سعر الشراء مش رقم صحيح');
+    } else if (dealer != null && dealer.isEmpty) {
+      error = tr('اكتب اسم الشركة أو التاجر');
+    } else if (extra == null) {
+      error = tr('فرق السعر مش رقم صحيح');
     } else if (hasWeight && known == null && (gram == null || gram == 0)) {
       error = tr('اكتب سعر الجرام النهارده');
     } else if (value == null) {
@@ -297,6 +343,8 @@ class _MetalFormState extends State<_MetalForm> {
           purity: _purity,
           purchaseValue: purchase,
           currentValue: value!,
+          dealer: dealer,
+          extraPerGram: extra!,
         );
       });
       if (mounted) Navigator.pop(context, true);
@@ -310,12 +358,16 @@ class _MetalFormState extends State<_MetalForm> {
     final s = context.watch<AppState>();
     final weight = Money.parse(_weight.text);
     final hasWeight = _weight.text.trim().isNotEmpty;
-    final price = s.metalPrices[_key]?.value;
+    final market = s.metalPrices[_key]?.value;
+    final price = market == null ? null : math.max(market + (_extraValue ?? 0), 0);
     const gap = SizedBox(height: 12);
-    Widget number(TextEditingController c, String label, {String? helper}) => TextField(
+    Widget number(TextEditingController c, String label, {String? helper, VoidCallback? onChanged}) => TextField(
           controller: c,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() => _error = null),
+          onChanged: (_) => setState(() {
+            _error = null;
+            onChanged?.call();
+          }),
           decoration: InputDecoration(
               labelText: label, helperText: helper, helperMaxLines: 2, border: const OutlineInputBorder()),
         );
@@ -334,7 +386,7 @@ class _MetalFormState extends State<_MetalForm> {
                   labelText: tr('الاسم (اختياري)'), hintText: tr('مثال: سبيكة Gold Era'), border: const OutlineInputBorder()),
             ),
             gap,
-            number(_weight, tr('الوزن بالجرام')),
+            number(_weight, tr('الوزن بالجرام'), onChanged: _fillExtra),
             gap,
             DropdownButtonFormField<int>(
               initialValue: _purity,
@@ -343,9 +395,52 @@ class _MetalFormState extends State<_MetalForm> {
                 for (final p in {...metalPurities[widget.type]!, _purity})
                   DropdownMenuItem(value: p, child: Text(purityLabel(p))),
               ],
-              onChanged: (v) => setState(() => _purity = v!),
+              onChanged: (v) => setState(() {
+                _purity = v!;
+                _fillExtra();
+              }),
             ),
             gap,
+            DropdownButtonFormField<String?>(
+              // المفتاح يعيد بناء القايمة لما شركات المستخدم تتحمّل.
+              key: ValueKey(_ownDealers.length),
+              initialValue: _dealer,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: tr('الشركة'), border: const OutlineInputBorder()),
+              items: [
+                DropdownMenuItem(value: null, child: Text(tr('من غير شركة (سعر السوق)'))),
+                DropdownMenuItem(value: _otherDealer, child: Text(tr('شركة أو تاجر تاني...'))),
+                for (final d in {..._ownDealers.keys, ?widget.asset?.dealer, ...bullionDealers.keys})
+                  DropdownMenuItem(value: d, child: Text(d)),
+              ],
+              onChanged: (v) => setState(() {
+                _dealer = v;
+                _extra.clear();
+                _fillExtra();
+              }),
+            ),
+            gap,
+            if (_dealer == _otherDealer) ...[
+              TextField(
+                controller: _dealerName,
+                decoration: InputDecoration(labelText: tr('اسم الشركة أو التاجر'), border: const OutlineInputBorder()),
+              ),
+              gap,
+            ],
+            if (_dealer != null && hasWeight) ...[
+              TextField(
+                controller: _extra,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                onChanged: (_) => setState(() => _error = null),
+                decoration: InputDecoration(
+                  labelText: tr('الكاش باك للجرام'),
+                  helperText: tr('اللي بيدفعه فوق سعر السوق لو الغلاف مقفول. لو بيدفع أقل من السوق اكتبه بالسالب، زي -20'),
+                  helperMaxLines: 3,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              gap,
+            ],
             number(_purchase, tr('إجمالي سعر الشراء (اختياري)'), helper: tr('كل اللي دفعته بالمصنعية، عشان نحسب المكسب أو الخسارة')),
             gap,
             if (!hasWeight)
