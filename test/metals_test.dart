@@ -145,9 +145,11 @@ void main() {
     await up.close();
   });
 
+  /// يستنى شغل قاعدة البيانات والنت الوهمي يخلص. كل لفة بتستنى دورها في طابور القاعدة، فالانتظار بعدد
+  /// الخطوات مش بالوقت، ومش بيقصّر على جهاز بطيء (زي ما حصل على GitHub مع انتظار ثابت بالمللي ثانية).
   Future<void> settle(WidgetTester t) async {
-    for (var i = 0; i < 5; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 60)));
+    for (var i = 0; i < 60; i++) {
+      await t.runAsync(() => db.db.rawQuery('SELECT 1'));
       await t.pump();
     }
     await t.pumpAndSettle();
