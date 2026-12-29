@@ -78,12 +78,20 @@ Future<void> main() async {
   AutoBackup.onAppStart(db.path);
   // رسايل البنوك الجديدة تتقري في الخلفية لو المستخدم سمح قبل كده.
   _scanSmsInBackground(state);
+  // أسعار الذهب والفضة، لو المستخدم مسجل سبايك.
+  _refreshMetalsInBackground(state);
   runApp(ChangeNotifierProvider.value(value: state, child: const WallitApp()));
 }
 
 Future<void> _scanSmsInBackground(AppState state) async {
   try {
     if ((await SmsInbox.status()).anySource) await state.importSms((since) => SmsInbox.read(since: since));
+  } catch (_) {}
+}
+
+Future<void> _refreshMetalsInBackground(AppState state) async {
+  try {
+    await state.refreshMetalPrices();
   } catch (_) {}
 }
 

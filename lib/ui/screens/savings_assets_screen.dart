@@ -6,6 +6,7 @@ import '../../data/models.dart';
 import '../../state/app_state.dart';
 import '../widgets/icons.dart';
 import 'categories_screen.dart' show askText;
+import 'metal_assets.dart';
 import '../look_theme.dart';
 import '../../l10n/l10n.dart';
 
@@ -24,7 +25,15 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadThenRefreshPrices();
+  }
+
+  /// يعرض المحفوظ على طول، وبعدها يحدّث أسعار الذهب والفضة لو فيه سبايك.
+  Future<void> _loadThenRefreshPrices() async {
+    final s = context.read<AppState>();
+    await _load();
+    await s.refreshMetalPrices();
+    if (mounted) await _load();
   }
 
   Future<void> _load() async {
@@ -108,6 +117,10 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
               itemBuilder: (_) =>
                   [for (final e in assetTypeNames.entries) PopupMenuItem(value: e.key, child: Text(e.value))],
               onSelected: (type) async {
+                if (type == 'gold' || type == 'silver') {
+                  if (await showMetalForm(context, type: type)) await _load();
+                  return;
+                }
                 final name = await askText(context, tr('اسم الأصل ({0})', [assetTypeNames[type]]));
                 if (name == null || name.isEmpty || !context.mounted) return;
                 final value = Money.parse(await askText(context, tr('القيمة الحالية')) ?? '');
@@ -116,18 +129,28 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
               },
             ),
           ),
+          MetalPricesCard(assets: _assets, onChanged: _load),
           for (final a in _assets)
-            ListTile(
-              leading: const Icon(Icons.diamond_outlined),
-              title: Text(a.name),
-              subtitle: Text(assetTypeNames[a.type] ?? a.type),
-              trailing: Text(s.fmt(a.currentValue), style: TextStyle(color: LookTheme.of(context).amount(a.currentValue))),
-              onTap: () async {
-                final v = Money.parse(await askText(context, tr('تحديث قيمة {0}', [a.name])) ?? '');
-                if (v != null) await _do(() => s.repo.updateAssetValue(a.id, v));
-              },
-              onLongPress: () => _do(() => s.repo.deleteAsset(a.id)),
-            ),
+            if (a.isMetal)
+              MetalAssetTile(
+                a,
+                onTap: () async {
+                  if (await showMetalForm(context, type: a.type, asset: a)) await _load();
+                },
+                onLongPress: () => _do(() => s.repo.deleteAsset(a.id)),
+              )
+            else
+              ListTile(
+                leading: const Icon(Icons.diamond_outlined),
+                title: Text(a.name),
+                subtitle: Text(assetTypeNames[a.type] ?? a.type),
+                trailing: Text(s.fmt(a.currentValue), style: TextStyle(color: LookTheme.of(context).amount(a.currentValue))),
+                onTap: () async {
+                  final v = Money.parse(await askText(context, tr('تحديث قيمة {0}', [a.name])) ?? '');
+                  if (v != null) await _do(() => s.repo.updateAssetValue(a.id, v));
+                },
+                onLongPress: () => _do(() => s.repo.deleteAsset(a.id)),
+              ),
         ],
       ),
     );

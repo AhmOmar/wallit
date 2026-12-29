@@ -16,6 +16,7 @@ const _assetTypeNamesAr = {
   'real_estate': 'عقار',
   'vehicle': 'سيارة',
   'gold': 'ذهب',
+  'silver': 'فضة',
   'stocks': 'أسهم',
   'deposit': 'وديعة / شهادة',
   'crypto': 'عملات رقمية',

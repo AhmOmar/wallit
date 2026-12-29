@@ -14,7 +14,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 10;
+  static const schemaVersion = 11;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -86,7 +86,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -136,6 +136,11 @@ class AppDatabase {
     }
     if (from < 10) {
       for (final sql in migrationV10) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 11) {
+      for (final sql in migrationV11) {
         await db.execute(sql);
       }
     }
@@ -317,6 +322,45 @@ final migrationV10 = <String>[
     'UPDATE $table SET color = CASE color '
         '${[for (final e in _recolorV10.entries) 'WHEN ${e.key} THEN ${e.value}'].join(' ')} '
         'ELSE color END',
+];
+
+/// الإصدار 11: سبائك الذهب والفضة بالوزن والعيار.
+/// `weight`: الوزن بالجرام ×1000. `purity`: العيار للذهب (24، 21...) أو النقاء للفضة (999، 925).
+/// `dealer`: الشركة أو التاجر. `extra_per_gram`: اللي بيدفعه فوق سعر السوق للجرام (كاش باك)، أو أقل بالسالب.
+/// `metal_prices`: سعر بيع الجرام لكل عيار وعملة. `price` من النت، و`manual_price` كتبه المستخدم وليه الأولوية.
+/// SQLite لا يعدّل قيد CHECK، فنعيد بناء جدول الأصول عشان يقبل نوع 'silver'.
+const migrationV11 = <String>[
+  '''
+  CREATE TABLE assets_v11 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('real_estate','vehicle','gold','silver','stocks','deposit','crypto','other')),
+    current_value INTEGER NOT NULL DEFAULT 0,
+    purchase_value INTEGER,
+    purchase_date TEXT,
+    note TEXT,
+    weight INTEGER CHECK (weight > 0),
+    purity INTEGER,
+    dealer TEXT,
+    extra_per_gram INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )''',
+  '''
+  INSERT INTO assets_v11 (id, name, type, current_value, purchase_value, purchase_date, note, created_at, updated_at)
+  SELECT id, name, type, current_value, purchase_value, purchase_date, note, created_at, updated_at FROM assets''',
+  'DROP TABLE assets',
+  'ALTER TABLE assets_v11 RENAME TO assets',
+  '''
+  CREATE TABLE metal_prices (
+    metal TEXT NOT NULL CHECK (metal IN ('gold','silver')),
+    purity INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    price INTEGER,
+    as_of TEXT,
+    manual_price INTEGER,
+    PRIMARY KEY (metal, purity, currency)
+  )''',
 ];
 
 const _recolorV10 = <int, int>{

@@ -298,7 +298,24 @@ class Asset {
   final int currentValue;
   final int? purchaseValue;
   final String? note;
-  const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note);
+
+  /// للذهب والفضة: الوزن بالجرام ×1000، والعيار (أو نقاء الفضة).
+  final int? weight;
+  final int? purity;
+
+  /// الشركة أو التاجر، وفرق سعره عن السوق للجرام: كاش باك بالموجب، أو أقل من السوق بالسالب.
+  final String? dealer;
+  final int extraPerGram;
+  const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note,
+      {this.weight, this.purity, this.dealer, this.extraPerGram = 0});
+
+  bool get isMetal => type == 'gold' || type == 'silver';
+
+  /// سبيكة ليها وزن وعيار، فقيمتها بتتحسب من سعر الجرام.
+  bool get isWeighed => isMetal && weight != null && purity != null;
+
+  /// المكسب (أو الخسارة بالسالب) عن سعر الشراء، أو null لو سعر الشراء مش متسجل.
+  int? get gain => purchaseValue == null ? null : currentValue - purchaseValue!;
 
   factory Asset.fromMap(Map<String, Object?> m) => Asset(
         m['id'] as int,
@@ -307,7 +324,33 @@ class Asset {
         m['current_value'] as int,
         m['purchase_value'] as int?,
         m['note'] as String?,
+        weight: m['weight'] as int?,
+        purity: m['purity'] as int?,
+        dealer: m['dealer'] as String?,
+        extraPerGram: m['extra_per_gram'] as int,
       );
+}
+
+/// معدن وعياره، زي (metal: 'gold', purity: 24).
+typedef MetalKey = ({String metal, int purity});
+
+/// سعر جرام اتقرا من النت (المبلغ ×1000).
+class MetalQuote {
+  final MetalKey key;
+  final int price;
+  final DateTime asOf;
+  const MetalQuote(this.key, this.price, this.asOf);
+}
+
+/// سعر الجرام المحفوظ لعيار معين: اللي كتبه المستخدم ليه الأولوية على سعر النت.
+class MetalPrice {
+  final int? auto;
+  final DateTime? asOf;
+  final int? manual;
+  const MetalPrice({this.auto, this.asOf, this.manual});
+
+  int? get value => manual ?? auto;
+  bool get isManual => manual != null;
 }
 
 class Bill {

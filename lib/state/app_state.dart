@@ -10,6 +10,7 @@ import '../data/finance_repository.dart';
 import '../billing/billing.dart';
 import '../data/models.dart';
 import '../services/bank_sms_parser.dart';
+import '../services/metal_prices.dart';
 import '../services/recurring_detector.dart';
 import '../l10n/l10n.dart';
 
@@ -31,11 +32,14 @@ class AppAlert {
 }
 
 class AppState extends ChangeNotifier {
-  AppState(this.repo, {Billing? billing}) : billing = billing ?? FreeBilling() {
+  AppState(this.repo, {Billing? billing, MetalPriceService? metalService})
+      : billing = billing ?? FreeBilling(),
+        _metalService = metalService ?? MetalPriceService() {
     this.billing.addListener(notifyListeners);
   }
   final FinanceRepository repo;
   final Billing billing;
+  final MetalPriceService _metalService;
 
   /// يُستدعى لما مستخدم بدون اشتراك يحاول يضيف أو يعدّل (يفتح شاشة الاشتراك).
   void Function()? onPremiumRequired;
@@ -60,6 +64,10 @@ class AppState extends ChangeNotifier {
   PeriodSummary? summary;
   List<TransactionRecord> transactions = [];
   List<Reminder> openReminders = [];
+
+  /// أسعار جرام الذهب والفضة المحفوظة بعملة التطبيق.
+  Map<MetalKey, MetalPrice> metalPrices = {};
+  final Map<String, DateTime> _metalFetchedAt = {};
 
   /// عمليات من رسايل البنوك مستنية تأكيد.
   int pendingImports = 0;
@@ -96,6 +104,7 @@ class AppState extends ChangeNotifier {
     accounts = await repo.getAccounts();
     balances = await repo.accountBalances();
     netWorth = await repo.netWorth();
+    metalPrices = await repo.getMetalPrices(settings.currencyCode);
     budgets = await repo.getBudgets(period);
     summary = await repo.getSummary(period);
     transactions = await repo.getTransactions(period);
@@ -274,6 +283,34 @@ class AppState extends ChangeNotifier {
     );
     await refresh();
     return added;
+  }
+
+  /// أسعار النت بالجنيه المصري بس. باقي العملات سعر الجرام فيها بيتكتب يدوي.
+  bool get hasLiveMetalPrices => settings.currencyCode == MetalPriceService.currency;
+
+  /// يحدّث أسعار الجرام من النت ويعيد حساب السبايك. بيكلم النت بس لو فيه سبايك بالوزن (أو [metals] متحددة)،
+  /// ومرة كل ساعة إلا لو [force]. يرجع false لو سعر مطلوب معرفناش نجيبه.
+  /// مش تعديل في بيانات المستخدم فمش محتاج اشتراك.
+  Future<bool> refreshMetalPrices({Set<String>? metals, bool force = false}) async {
+    if (!hasLiveMetalPrices) return true;
+    final now = DateTime.now();
+    final wanted = (metals ?? {for (final a in await repo.getAssets()) if (a.isWeighed) a.type}).where((m) {
+      final last = _metalFetchedAt[m];
+      return force || last == null || now.difference(last) >= const Duration(hours: 1);
+    }).toList();
+    if (wanted.isEmpty) return true;
+    final results = await Future.wait(wanted.map(_metalService.fetch));
+    final quotes = <MetalQuote>[];
+    for (final (i, r) in results.indexed) {
+      if (r.isEmpty) continue;
+      _metalFetchedAt[wanted[i]] = now;
+      quotes.addAll(r);
+    }
+    if (quotes.isNotEmpty) {
+      await repo.saveMetalQuotes(MetalPriceService.currency, quotes);
+      await refresh();
+    }
+    return results.every((r) => r.isNotEmpty);
   }
 
   /// غلاف عام: ينفّذ عملية على قاعدة البيانات ثم يحدّث الشاشات.
