@@ -55,6 +55,13 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
     await _load();
   }
 
+  Future<void> _deleteMetal(Asset a) async {
+    final refund = await confirmDeleteMetal(context, a);
+    if (refund == null || !mounted) return;
+    await context.read<AppState>().run((r) => r.deleteAsset(a.id, refund: refund));
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
@@ -137,7 +144,7 @@ class _SavingsAssetsScreenState extends State<SavingsAssetsScreen> {
                 onTap: () async {
                   if (await showMetalForm(context, type: a.type, asset: a)) await _load();
                 },
-                onLongPress: () => _do(() => s.repo.deleteAsset(a.id)),
+                onLongPress: () => _deleteMetal(a),
               )
             else
               ListTile(

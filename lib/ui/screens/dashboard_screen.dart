@@ -662,6 +662,7 @@ class _RecentCard extends StatelessWidget {
     final look = LookTheme.of(context);
     final text = Theme.of(context).textTheme;
     final (icon, color, name) = switch (t.type) {
+      TxType.transfer when t.isAssetPurchase => (Icons.diamond_outlined, look.accent, tr('شراء ذهب أو فضة')),
       TxType.transfer => (Icons.swap_horiz, look.accent, tr('تحويل')),
       TxType.saving => (Icons.savings_outlined, AppColors.saving, tr('إيداع ادخار')),
       _ => (

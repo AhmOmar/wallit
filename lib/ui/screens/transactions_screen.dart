@@ -118,7 +118,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(tr('الحركة اتمسحت')),
+        content: Text(t.assetId == null ? tr('الحركة اتمسحت') : tr('المبلغ رجع للحساب، والذهب أو الفضة لسه في الأصول')),
         persist: false,
         duration: const Duration(seconds: 6),
         action: SnackBarAction(label: tr('تراجع'), onPressed: () => s.run((r) => r.restoreTransaction(deleted))),

@@ -42,11 +42,12 @@ class TransactionTile extends StatelessWidget {
     final color = isTransfer ? scheme.primary : Color(t.itemColor ?? t.categoryColor ?? 0xFF757575);
     final icon = switch (t.type) {
       TxType.saving => Icons.savings_outlined,
-      TxType.transfer => Icons.swap_horiz,
+      TxType.transfer => t.isAssetPurchase ? Icons.diamond_outlined : Icons.swap_horiz,
       _ => iconFor(t.itemIcon ?? t.categoryIcon),
     };
     final title = switch (t.type) {
       TxType.saving => tr('إيداع ادخار'),
+      TxType.transfer when t.isAssetPurchase => tr('شراء ذهب أو فضة'),
       TxType.transfer when t.accountId == null => tr('سداد من مصدر خارجي'),
       TxType.transfer => accountId == null
           ? tr('تحويل')
@@ -58,9 +59,9 @@ class TransactionTile extends StatelessWidget {
     final chips = <Widget>[
       if (!isTransfer && t.itemName != null && t.categoryName != null)
         _Chip(icon: Icons.category_outlined, label: t.categoryName!, color: color),
-      if (!isTransfer && accountId == null && t.accountName != null)
+      if ((!isTransfer || t.isAssetPurchase) && accountId == null && t.accountName != null)
         _Chip(icon: Icons.account_balance_wallet_outlined, label: t.accountName!, color: muted),
-      if (isTransfer)
+      if (isTransfer && !t.isAssetPurchase)
         _Chip(
           icon: Icons.swap_horiz,
           label: '${t.accountId == null ? tr('مصدر خارجي') : (t.accountName ?? tr('؟'))} ← ${t.toAccountName ?? tr('؟')}',

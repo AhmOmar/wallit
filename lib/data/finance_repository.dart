@@ -450,6 +450,7 @@ class FinanceRepository {
     final rows = await _db.rawQuery('''
       $_txSelect
       WHERE t.type IN ('income','expense','transfer')
+        AND NOT (t.type = 'transfer' AND t.to_account_id IS NULL)
       ORDER BY t.date DESC, t.id DESC
       LIMIT $scan
     ''');
@@ -540,7 +541,7 @@ class FinanceRepository {
         typeNames[t.type],
         t.type == TxType.income || t.type == TxType.transfer ? amount : '-$amount',
         t.type == TxType.transfer && t.accountId == null ? 'مصدر خارجي' : t.accountName,
-        t.toAccountName,
+        t.isAssetPurchase ? 'ذهب أو فضة' : t.toAccountName,
         t.categoryName,
         t.itemName,
         t.note,
@@ -1064,7 +1065,13 @@ class FinanceRepository {
 
   // ───────────── الأصول ─────────────
   Future<List<Asset>> getAssets() async {
-    final rows = await _db.query('assets', orderBy: 'current_value DESC');
+    final rows = await _db.rawQuery('''
+      SELECT s.*, t.account_id AS paid_account_id, a.name AS paid_account_name, t.date AS paid_on
+      FROM assets s
+      LEFT JOIN transactions t ON t.asset_id = s.id
+      LEFT JOIN accounts a ON a.id = t.account_id
+      ORDER BY s.current_value DESC
+    ''');
     return rows.map(Asset.fromMap).toList();
   }
 
@@ -1086,6 +1093,7 @@ class FinanceRepository {
 
   /// إضافة ذهب أو فضة، أو تعديله لو [id] موجود. لو الوزن متسجل وسعر العيار معروف بعملة [currency]،
   /// القيمة بتتحسب من السعر بدل [currentValue].
+  /// لو [paidAccountId] متحدد، [purchaseValue] بيتخصم منه بتاريخ [paidOn] كتحويل مش مصروف. ولو null أي خصم قديم بيتلغي.
   Future<void> saveMetalAsset({
     int? id,
     required String name,
@@ -1098,7 +1106,10 @@ class FinanceRepository {
     String? dealer,
     int extraPerGram = 0,
     int? coinWeight,
+    int? paidAccountId,
+    DateTime? paidOn,
   }) async {
+    if (paidAccountId != null && (purchaseValue ?? 0) <= 0) throw ArgumentError('a paid asset needs a purchase price');
     final values = <String, Object?>{
       'name': name,
       'type': type,
@@ -1111,12 +1122,30 @@ class FinanceRepository {
       'current_value': currentValue,
       'updated_at': _now(),
     };
-    if (id == null) {
-      await _db.insert('assets', {...values, 'created_at': _now()});
-    } else {
-      await _db.update('assets', values, where: 'id = ?', whereArgs: [id]);
-    }
-    await _applyMetalPrices(_db, currency);
+    await _db.transaction((txn) async {
+      final int assetId;
+      if (id == null) {
+        assetId = await txn.insert('assets', {...values, 'created_at': _now()});
+      } else {
+        assetId = id;
+        await txn.update('assets', values, where: 'id = ?', whereArgs: [id]);
+      }
+      if (paidAccountId == null) {
+        await txn.delete('transactions', where: 'asset_id = ?', whereArgs: [assetId]);
+      } else {
+        final payment = {
+          'type': TxType.transfer.name,
+          'amount': purchaseValue,
+          'date': dateKey(paidOn ?? DateTime.now()),
+          'account_id': paidAccountId,
+          'note': name,
+          'updated_at': _now(),
+        };
+        final changed = await txn.update('transactions', payment, where: 'asset_id = ?', whereArgs: [assetId]);
+        if (changed == 0) await txn.insert('transactions', {...payment, 'asset_id': assetId, 'created_at': _now()});
+      }
+      await _applyMetalPrices(txn, currency);
+    });
   }
 
   Future<Map<MetalKey, MetalPrice>> getMetalPrices(String currency) async {
@@ -1182,7 +1211,11 @@ class FinanceRepository {
     }
   }
 
-  Future<void> deleteAsset(int id) => _db.delete('assets', where: 'id = ?', whereArgs: [id]);
+  /// [refund]: يمسح كمان حركة الشراء، فالمبلغ يرجع للحساب اللي اتدفع منه. من غيره الحركة بتفضل والرصيد زي ما هو.
+  Future<void> deleteAsset(int id, {bool refund = false}) => _db.transaction((txn) async {
+        if (refund) await txn.delete('transactions', where: 'asset_id = ?', whereArgs: [id]);
+        await txn.delete('assets', where: 'id = ?', whereArgs: [id]);
+      });
 
   /// صافي الثروة = أرصدة الحسابات + المدخرات + قيمة الأصول.
   /// حسابات التمويل رصيدها سالب (مبلغ مستحق) فتُخصم تلقائياً، وحسابات الاستثمار تُضاف.
