@@ -199,6 +199,9 @@ class TransactionRecord {
   final int? itemId;
   final int? billId;
   final int? savingsGoalId;
+
+  /// الذهب أو الفضة اللي الحركة دي تمن شراءه.
+  final int? assetId;
   final String? note;
   // حقول مساعدة للعرض (من JOIN)
   final String? categoryName;
@@ -221,6 +224,7 @@ class TransactionRecord {
     this.itemId,
     this.billId,
     this.savingsGoalId,
+    this.assetId,
     this.note,
     this.categoryName,
     this.categoryIcon,
@@ -243,6 +247,7 @@ class TransactionRecord {
         itemId: m['item_id'] as int?,
         billId: m['bill_id'] as int?,
         savingsGoalId: m['savings_goal_id'] as int?,
+        assetId: m['asset_id'] as int?,
         note: m['note'] as String?,
         categoryName: m['category_name'] as String?,
         categoryIcon: m['category_icon'] as String?,
@@ -253,6 +258,10 @@ class TransactionRecord {
         accountName: m['account_name'] as String?,
         toAccountName: m['to_account_name'] as String?,
       );
+
+  /// شراء ذهب أو فضة من رصيد حساب: خارج من الحساب ومن غير حساب مستلم.
+  /// بيفضل صحيح لو الأصل نفسه اتمسح ([assetId] بيفضى).
+  bool get isAssetPurchase => type == TxType.transfer && accountId != null && toAccountId == null;
 
   /// أثر الحركة على رصيد حساب معيّن (موجب = زيادة، سالب = نقص).
   int effectOn(int accountId) {
@@ -307,11 +316,16 @@ class Asset {
   final String? dealer;
   final int extraPerGram;
 
+  /// الحساب اللي اتخصم منه سعر الشراء وتاريخ الخصم، أو null لو مفيش خصم.
+  final int? paidAccountId;
+  final String? paidAccountName;
+  final DateTime? paidOn;
+
   /// للجنيهات الذهب: وزن العملة الواحدة ×1000. null للسبايك.
   final int? coinWeight;
   int? get coinCount => coinWeight == null || weight == null ? null : weight! ~/ coinWeight!;
   const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note,
-      {this.weight, this.purity, this.dealer, this.extraPerGram = 0, this.coinWeight});
+      {this.weight, this.purity, this.dealer, this.extraPerGram = 0, this.coinWeight, this.paidAccountId, this.paidAccountName, this.paidOn});
 
   bool get isMetal => type == 'gold' || type == 'silver';
 
@@ -333,6 +347,9 @@ class Asset {
         dealer: m['dealer'] as String?,
         extraPerGram: m['extra_per_gram'] as int,
         coinWeight: m['coin_weight'] as int?,
+        paidAccountId: m['paid_account_id'] as int?,
+        paidAccountName: m['paid_account_name'] as String?,
+        paidOn: m['paid_on'] == null ? null : parseDateKey(m['paid_on'] as String),
       );
 }
 

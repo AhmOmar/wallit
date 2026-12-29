@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../data/models.dart';
 import '../../services/receipt_scanner.dart';
 import '../../state/app_state.dart';
+import 'metal_assets.dart';
 import '../widgets/icons.dart';
 import 'budgets_screen.dart';
 import '../../l10n/l10n.dart';
@@ -511,5 +512,18 @@ Future<bool?> confirmDelete(BuildContext context, {String? title}) => showDialog
     );
 
 /// يفتح شاشة تعديل الحركة.
-Future<void> openTransactionEditor(BuildContext context, TransactionRecord t) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTransactionScreen(existing: t)));
+/// شراء الذهب والفضة بيتعدل من نموذج الأصل نفسه، عشان المبلغ والحساب يفضلوا متطابقين معاه.
+Future<void> openTransactionEditor(BuildContext context, TransactionRecord t) async {
+  if (!t.isAssetPurchase) {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTransactionScreen(existing: t)));
+    return;
+  }
+  final s = context.read<AppState>();
+  final asset = (await s.repo.getAssets()).where((a) => a.id == t.assetId).firstOrNull;
+  if (!context.mounted) return;
+  if (asset != null) {
+    await showMetalForm(context, type: asset.type, asset: asset);
+  } else if (await confirmDelete(context, title: tr('الأصل ده اتمسح قبل كده. تمسح حركة الشراء وترجّع المبلغ للحساب؟')) == true) {
+    await s.run((r) => r.deleteTransaction(t.id));
+  }
+}

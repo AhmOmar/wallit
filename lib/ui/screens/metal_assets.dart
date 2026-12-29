@@ -209,6 +209,27 @@ class _SourceLink extends StatelessWidget {
       );
 }
 
+/// تأكيد مسح ذهب أو فضة. null = إلغاء، true = امسح ورجّع تمن الشراء للحساب، false = امسح بس.
+Future<bool?> confirmDeleteMetal(BuildContext context, Asset a) {
+  final paid = a.paidAccountId != null;
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(tr('مسح {0}؟', [a.name])),
+      content: !paid
+          ? null
+          : Text(tr('اتدفع فيه {0} من {1}. ترجّع المبلغ للحساب؟',
+              [ctx.read<AppState>().fmt(a.purchaseValue ?? 0), a.paidAccountName ?? ''])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('إلغاء'))),
+        if (paid) TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('امسح بس'))),
+        FilledButton(
+            onPressed: () => Navigator.pop(ctx, paid), child: Text(paid ? tr('امسح ورجّع المبلغ') : tr('حذف'))),
+      ],
+    ),
+  );
+}
+
 /// نموذج إضافة أو تعديل ذهب أو فضة. يرجع true لو اتحفظ.
 Future<bool> showMetalForm(BuildContext context, {required String type, Asset? asset}) async =>
     await showModalBottomSheet<bool>(
@@ -249,6 +270,10 @@ class _MetalFormState extends State<_MetalForm> {
   /// شركات كتبها المستخدم في سبايك تانية، وآخر فرق سعر لكل واحدة.
   Map<String, int> _ownDealers = {};
   late int _purity = widget.asset?.purity ?? metalPurities[widget.type]!.first;
+  /// الحساب اللي سعر الشراء بيتخصم منه، وتاريخ الخصم.
+  late int? _paidFrom = widget.asset?.paidAccountId;
+  late DateTime _paidOn = widget.asset?.paidOn ?? DateTime.now();
+
   bool _saving = false;
   bool _loadingPrice = false;
   String? _error;
@@ -347,6 +372,8 @@ class _MetalFormState extends State<_MetalForm> {
       error = _coin == null ? tr('اكتب الوزن بالجرام، زي 10 أو 2.5') : tr('اكتب عدد الجنيهات، زي 1 أو 3');
     } else if (hasPurchase && purchase == null) {
       error = tr('سعر الشراء مش رقم صحيح');
+    } else if (_paidFrom != null && (purchase ?? 0) == 0) {
+      error = tr('اكتب إجمالي سعر الشراء عشان نخصمه من الحساب');
     } else if (dealer != null && dealer.isEmpty) {
       error = tr('اكتب اسم الشركة أو التاجر');
     } else if (extra == null) {
@@ -377,12 +404,65 @@ class _MetalFormState extends State<_MetalForm> {
           currentValue: value!,
           dealer: dealer,
           extraPerGram: extra!,
+          paidAccountId: _paidFrom,
+          paidOn: _paidOn,
         );
       });
       if (mounted) Navigator.pop(context, true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  /// "اتدفع من حساب": الحساب وتاريخ الشراء والرصيد بعده.
+  List<Widget> _paidFromFields(AppState s) {
+    final old = widget.asset;
+    final account = _paidFrom;
+    final purchase = Money.parse(_purchase.text) ?? 0;
+    // الرصيد الحالي مخصوم منه السعر القديم لو بنعدّل نفس الشراء.
+    final refund = old != null && old.paidAccountId == account ? old.purchaseValue ?? 0 : 0;
+    final after = account == null || s.accountById(account) == null ? null : s.balanceOf(account) + refund - purchase;
+    return [
+      DropdownButtonFormField<int?>(
+        key: const ValueKey('paidFrom'),
+        initialValue: account,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: tr('اتدفع من حساب (اختياري)'),
+          helperText: after == null
+              ? tr('زي تطبيق الاستثمار. المبلغ بيتخصم من رصيده من غير ما يتحسب مصروف')
+              : tr('الرصيد بعد الشراء: {0}', [s.fmt(after)]),
+          helperMaxLines: 2,
+          helperStyle: after != null && after < 0 ? TextStyle(color: Theme.of(context).colorScheme.error) : null,
+          border: const OutlineInputBorder(),
+        ),
+        items: [
+          DropdownMenuItem(value: null, child: Text(tr('شراء قديم (من غير خصم)'))),
+          for (final a in s.accounts) DropdownMenuItem(value: a.id, child: Text(a.name)),
+          // حساب مخفي: يفضل ظاهر هنا عشان الخصم القديم ميضيعش مع التعديل.
+          if (old?.paidAccountId case final id? when s.accountById(id) == null)
+            DropdownMenuItem(value: id, child: Text(old!.paidAccountName ?? '')),
+        ],
+        onChanged: (v) => setState(() {
+          _paidFrom = v;
+          _error = null;
+        }),
+      ),
+      if (account != null)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.event),
+          title: Text(DateFormat('EEEE d MMMM yyyy', lc).format(_paidOn)),
+          subtitle: Text(tr('تاريخ الشراء')),
+          trailing: const Icon(Icons.edit_calendar_outlined),
+          onTap: () async {
+            final d = await showDatePicker(
+                context: context, initialDate: _paidOn, firstDate: DateTime(2000), lastDate: DateTime(2100));
+            if (d != null && mounted) setState(() => _paidOn = d);
+          },
+        ),
+      const SizedBox(height: 12),
+    ];
   }
 
   @override
@@ -496,6 +576,7 @@ class _MetalFormState extends State<_MetalForm> {
             ],
             number(_purchase, tr('إجمالي سعر الشراء (اختياري)'), helper: tr('كل اللي دفعته بالمصنعية، عشان نحسب المكسب أو الخسارة')),
             gap,
+            ..._paidFromFields(s),
             if (!hasWeight)
               number(_value, tr('القيمة الحالية'), helper: tr('بس لو مش عارف الوزن. لو كتبت الوزن هنحسبها لك'))
             else if (price != null)

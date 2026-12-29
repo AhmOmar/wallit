@@ -14,7 +14,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 12;
+  static const schemaVersion = 13;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -86,7 +86,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11, ...migrationV12]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11, ...migrationV12, ...migrationV13]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -146,6 +146,11 @@ class AppDatabase {
     }
     if (from < 12) {
       for (final sql in migrationV12) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 13) {
+      for (final sql in migrationV13) {
         await db.execute(sql);
       }
     }
@@ -372,6 +377,13 @@ const migrationV11 = <String>[
 /// و`weight` فاضل هو الوزن الكلي، فالعدد = `weight` ÷ `coin_weight`. فاضي للسبايك.
 const migrationV12 = <String>[
   'ALTER TABLE assets ADD COLUMN coin_weight INTEGER CHECK (coin_weight > 0)',
+];
+
+/// الإصدار 13: ذهب أو فضة اتدفع تمنهم من حساب. الشراء حركة `transfer` من الحساب ومن غير حساب مستلم،
+/// فبيقلل رصيد الحساب من غير ما يتحسب مصروف، و`asset_id` بيربطه بالأصل.
+const migrationV13 = <String>[
+  'ALTER TABLE transactions ADD COLUMN asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL',
+  'CREATE INDEX idx_tx_asset ON transactions(asset_id)',
 ];
 
 const _recolorV10 = <int, int>{

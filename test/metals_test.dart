@@ -8,8 +8,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:wallit/core/period.dart';
 import 'package:wallit/data/app_database.dart';
 import 'package:wallit/data/finance_repository.dart';
+import 'package:wallit/data/models.dart';
 import 'package:wallit/services/bullion_dealers.dart';
 import 'package:wallit/services/metal_prices.dart';
 import 'package:wallit/state/app_state.dart';
@@ -187,6 +189,9 @@ void main() {
     var a = (await t.runAsync(repo.getAssets))!.single;
     expect((a.name, a.currentValue, a.gain), ('ذهب 10 جم', 64110000, -5890000));
     expect(find.textContaining('خسارة'), findsOneWidget);
+    // من غير اختيار حساب = شراء قديم: مفيش خصم ولا حركة
+    expect(a.paidAccountId, isNull);
+    expect(await t.runAsync(() => repo.accountBalance(1)), 0);
     expect(find.textContaining('gramaty.app'), findsOneWidget);
 
     await t.tap(find.byIcon(Icons.edit_outlined));
@@ -303,7 +308,7 @@ void main() {
   testWidgets('إضافة 3 جنيهات ذهب من Gold Era، وتعديل العدد', (t) async {
     await pumpScreen(t);
     await openForm(t, 'ذهب');
-    await t.tap(find.byType(DropdownButtonFormField<int?>));
+    await t.tap(find.byType(DropdownButtonFormField<int?>).first);
     await t.pumpAndSettle();
     await t.tap(find.text('جنيه ذهب').last);
     await t.pumpAndSettle();
@@ -324,5 +329,116 @@ void main() {
     await save(t);
     a = (await t.runAsync(repo.getAssets))!.single;
     expect((a.name, a.coinCount, a.currentValue), ('2 × جنيه ذهب', 2, 90144000));
+  });
+
+  /// تطبيق استثمار فيه 12,000 محوّلة من الكاش.
+  Future<int> investmentApp() async {
+    final id = await repo.addAccount('ثاندر', 'investment');
+    await repo.addTransaction(type: TxType.transfer, amount: 12000000, date: DateTime.now(), accountId: 1, toAccountId: id);
+    return id;
+  }
+
+  Future<void> buy(int account, {int? id, int paid = 5000000}) => repo.saveMetalAsset(
+      id: id, name: 'جرامات', type: 'gold', currency: 'EGP', weight: 1000, purity: 24, currentValue: 5000000,
+      purchaseValue: paid, paidAccountId: account); //
+
+  test('الشراء من حساب: يقلل الرصيد، مش مصروف، وصافي الثروة مبيتحسبش مرتين', () async {
+    final app = await investmentApp();
+    final before = await repo.netWorth();
+    await buy(app);
+    expect(await repo.accountBalance(app), 7000000);
+    expect((await repo.accountBalances())[app], 7000000);
+    expect(await repo.netWorth(), before);
+    final sum = await repo.getSummary(FinancialPeriod.forDate(DateTime.now(), 1));
+    expect((sum.income, sum.expense), (0, 0));
+    final tx = (await repo.getAccountTransactions(app)).firstWhere((t) => t.isAssetPurchase);
+    expect((tx.amount, tx.note, tx.effectOn(app)), (5000000, 'جرامات', -5000000));
+    // مش بيظهر كاقتراح في "حركة جديدة"
+    expect((await repo.transactionTemplates()).where((t) => t.label == 'جرامات'), isEmpty);
+    expect(await repo.exportCsv(), contains('ذهب أو فضة'));
+  });
+
+  test('تعديل الشراء وإلغاء الخصم والمسح بيرجّعوا الرصيد صح', () async {
+    final app = await investmentApp();
+    await buy(app);
+    var a = (await repo.getAssets()).single;
+    expect((a.paidAccountId, a.paidAccountName), (app, 'ثاندر'));
+    await buy(app, id: a.id, paid: 6000000);
+    expect(await repo.accountBalance(app), 6000000);
+    await buy(1, id: a.id);
+    expect((await repo.accountBalance(app), await repo.accountBalance(1)), (12000000, -17000000));
+    await repo.saveMetalAsset(id: a.id, name: 'x', type: 'gold', currency: 'EGP', weight: 1000, purity: 24, purchaseValue: 1);
+    expect(await repo.accountBalance(1), -12000000);
+
+    await buy(app, id: a.id);
+    await repo.deleteAsset(a.id, refund: true);
+    expect(await repo.accountBalance(app), 12000000);
+
+    await buy(app);
+    a = (await repo.getAssets()).single;
+    await repo.deleteAsset(a.id);
+    expect(await repo.accountBalance(app), 7000000);
+    final left = (await repo.getAccountTransactions(app)).first;
+    expect((left.isAssetPurchase, left.assetId), (true, null));
+    await expectLater(repo.saveMetalAsset(name: 'x', type: 'gold', currency: 'EGP', paidAccountId: app), throwsArgumentError);
+  });
+
+  test('ترقية الإصدار 12 تحافظ على الحركات والأصول', () async {
+    final path = '${Directory.systemTemp.createTempSync().path}/v12.db';
+    final old = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 12,
+          onCreate: (d, _) async {
+            for (final sql in [
+              ...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, //
+              ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11, ...migrationV12,
+            ]) {
+              await d.execute(sql);
+            }
+            await AppDatabase.seed(d);
+            await d.insert('assets',
+                {'name': 'سبيكة', 'type': 'gold', 'purchase_value': 4000, 'created_at': 'x', 'updated_at': 'x'});
+            await d.insert('transactions', {
+              'type': 'income', 'amount': 9000, 'date': '2026-12-01', 'account_id': 1, 'created_at': 'x', 'updated_at': 'x', //
+            });
+          },
+        ));
+    await old.close();
+    final up = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    final r = FinanceRepository(up);
+    final a = (await r.getAssets()).single;
+    expect((a.purchaseValue, a.paidAccountId, await r.accountBalance(1)), (4000, null, 9000));
+    await r.saveMetalAsset(id: a.id, name: a.name, type: 'gold', currency: 'EGP', purchaseValue: 4000, paidAccountId: 1);
+    expect(await r.accountBalance(1), 5000);
+    await up.close();
+  });
+
+  testWidgets('من الشاشة: اتدفع من تطبيق الاستثمار، وبعدها المسح بيرجّع المبلغ', (t) async {
+    late int app;
+    await t.runAsync(() async => app = await investmentApp());
+    final s = await pumpScreen(t);
+    await openForm(t, 'ذهب');
+    await t.enterText(field('الوزن بالجرام'), '1');
+    final paidFrom = find.byKey(const ValueKey('paidFrom'));
+    await t.ensureVisible(paidFrom);
+    await t.pumpAndSettle();
+    await t.tap(paidFrom);
+    await t.pumpAndSettle();
+    await t.tap(find.text('ثاندر').last);
+    await t.pumpAndSettle();
+    await save(t);
+    expect(find.text('اكتب إجمالي سعر الشراء عشان نخصمه من الحساب'), findsOneWidget);
+    await t.enterText(field('إجمالي سعر الشراء (اختياري)'), '5000');
+    await t.pump();
+    expect(find.textContaining('الرصيد بعد الشراء'), findsOneWidget);
+    await save(t);
+    expect(s.balanceOf(app), 7000000);
+
+    await t.longPress(find.text('ذهب 1 جم'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('امسح ورجّع المبلغ'));
+    await settle(t);
+    expect(s.balanceOf(app), 12000000);
+    expect(await t.runAsync(repo.getAssets), isEmpty);
   });
 }
