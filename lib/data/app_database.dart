@@ -14,7 +14,7 @@ import 'seed_data.dart';
 /// عند تغيير بنية الجداول مستقبلاً: زِد [schemaVersion] وأضف خطوة في [_onUpgrade].
 class AppDatabase {
   static const fileName = 'wallit.db';
-  static const schemaVersion = 11;
+  static const schemaVersion = 12;
 
   AppDatabase._(this.db, this._factory, this.path);
   Database db;
@@ -86,7 +86,7 @@ class AppDatabase {
 
   static Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11]) {
+    for (final sql in [...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11, ...migrationV12]) {
       batch.execute(sql);
     }
     await batch.commit(noResult: true);
@@ -141,6 +141,11 @@ class AppDatabase {
     }
     if (from < 11) {
       for (final sql in migrationV11) {
+        await db.execute(sql);
+      }
+    }
+    if (from < 12) {
+      for (final sql in migrationV12) {
         await db.execute(sql);
       }
     }
@@ -361,6 +366,12 @@ const migrationV11 = <String>[
     manual_price INTEGER,
     PRIMARY KEY (metal, purity, currency)
   )''',
+];
+
+/// الإصدار 12: الجنيهات الذهب. `coin_weight`: وزن العملة الواحدة بالجرام ×1000 (الجنيه = 8000)،
+/// و`weight` فاضل هو الوزن الكلي، فالعدد = `weight` ÷ `coin_weight`. فاضي للسبايك.
+const migrationV12 = <String>[
+  'ALTER TABLE assets ADD COLUMN coin_weight INTEGER CHECK (coin_weight > 0)',
 ];
 
 const _recolorV10 = <int, int>{

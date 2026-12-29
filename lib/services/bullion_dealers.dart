@@ -20,6 +20,31 @@ const bullionDealers = <String, int>{
   'Master Gold': 24000,
 };
 
+/// الكاش باك المعلن للجرام في الجنيهات الذهب (الربع والنصف والجنيه) في غلافها، بتاريخ 29 ديسمبر 2026
+/// من https://gramaty.app/prices/gold-pound وصفحات النصف والربع والخمسة. نجم الدين بيختلف حسب العملة.
+const _coinCashback = <String, int>{
+  'BTC': 24000,
+  'Gold Era': 24000,
+  'Sam': 20500,
+  'Swiss Gold': 23000,
+  'El Galla Gold': 25000,
+  'El Raei': 15000,
+  'MB Gold': 24000,
+  'Diwan Gold': 19000,
+  'Ajyal Gold': 22500,
+  'Selema Gold': 10000,
+  'Master Gold': 21000,
+};
+const _negmEldinCoins = {8000: 30000, 4000: 35000, 2000: 40000};
+const _fivePoundDealers = {'BTC', 'El Galla Gold', 'MB Gold', 'Ajyal Gold', 'Selema Gold'};
+
+/// الكاش باك المعلن لعملة وزنها [coinWeight]، أو null لو مش معروف.
+int? knownCoinCashback(String dealer, int coinWeight) {
+  if (dealer == 'Negm Eldin Gold') return _negmEldinCoins[coinWeight];
+  final small = coinWeight == 8000 || coinWeight == 4000 || coinWeight == 2000;
+  return small || (coinWeight == 40000 && _fivePoundDealers.contains(dealer)) ? _coinCashback[dealer] : null;
+}
+
 const _gram = 1000;
 
 /// الكاش باك المعلن لسبيكة من [dealer]، أو null لو مش معروف فالمستخدم يكتبه.

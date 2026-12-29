@@ -20,6 +20,13 @@ String plainNumber(int minor) => NumberFormat('0.###', 'en').format(Money.fromMi
 /// "عيار 21" للذهب، و"عيار 925" للفضة.
 String purityLabel(int purity) => isEnglish && purity > 24 ? '$purity' : tr('عيار {0}', [purity]);
 
+/// الاسم لما المستخدم ميكتبش اسم: "3 × جنيه ذهب" أو "ذهب 10 جم".
+String _autoName(String type, int? weight, int? coin) {
+  final metal = assetTypeNames[type] ?? type;
+  if (weight == null) return metal;
+  return coin == null ? '$metal ${tr('{0} جم', [plainNumber(weight)])}' : coinLabel(coin, weight ~/ coin);
+}
+
 /// سطر السبيكة في قايمة الأصول: الوزن والعيار، والمكسب أو الخسارة لو سعر الشراء متسجل.
 class MetalAssetTile extends StatelessWidget {
   const MetalAssetTile(this.asset, {super.key, required this.onTap, required this.onLongPress});
@@ -41,7 +48,10 @@ class MetalAssetTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text([
-            assetTypeNames[asset.type] ?? asset.type,
+            if (asset.coinCount case final n? when coinLabel(asset.coinWeight!, n) != asset.name)
+              coinLabel(asset.coinWeight!, n)
+            else
+              assetTypeNames[asset.type] ?? asset.type,
             if (asset.isWeighed) ...[tr('{0} جم', [plainNumber(asset.weight!)]), purityLabel(asset.purity!)],
             ?asset.dealer,
           ].join(' • ')),
@@ -219,7 +229,12 @@ class _MetalForm extends StatefulWidget {
 }
 
 class _MetalFormState extends State<_MetalForm> {
-  late final _name = TextEditingController(text: widget.asset?.name);
+  late final _name = TextEditingController(text: _customName(widget.asset));
+
+  /// الاسم اللي المستخدم كتبه. الاسم التلقائي بيتساب فاضي عشان يتغير مع العدد أو الوزن.
+  static String? _customName(Asset? a) =>
+      a == null || a.name == _autoName(a.type, a.weight, a.coinWeight) ? null : a.name;
+
   late final _weight = _numberField(widget.asset?.weight);
   late final _purchase = _numberField(widget.asset?.purchaseValue);
   late final _value = _numberField(widget.asset?.currentValue);
@@ -241,7 +256,26 @@ class _MetalFormState extends State<_MetalForm> {
   TextEditingController _numberField(int? minor) =>
       TextEditingController(text: minor == null ? '' : plainNumber(minor));
 
-  MetalKey get _key => (metal: widget.type, purity: _purity);
+  /// وزن العملة لو المستخدم بيسجل جنيهات ذهب، أو null للسبيكة.
+  late int? _coin = widget.asset?.coinWeight;
+  late final _count = TextEditingController(text: '${widget.asset?.coinCount ?? 1}');
+
+  /// الجنيهات الذهب كلها عيار 21.
+  MetalKey get _key => (metal: widget.type, purity: _coin == null ? _purity : 21);
+
+  bool get _hasWeight => _coin != null || _weight.text.trim().isNotEmpty;
+
+  /// عدد الجنيهات، أو null لو مش رقم صحيح أكبر من صفر.
+  int? get _countValue {
+    final v = Money.parse(_count.text);
+    return v == null || v == 0 || v % Money.scale != 0 ? null : v ~/ Money.scale;
+  }
+
+  /// الوزن الكلي ×1000، أو null لو مش صحيح.
+  int? get _weightValue {
+    if (_coin case final coin?) return _countValue == null ? null : _countValue! * coin;
+    return Money.parse(_weight.text);
+  }
 
   @override
   void initState() {
@@ -264,7 +298,8 @@ class _MetalFormState extends State<_MetalForm> {
     final d = _dealer;
     if (d == null) return _extra.clear();
     if (d == _otherDealer) return;
-    final v = knownCashback(d, _key, Money.parse(_weight.text)) ?? _ownDealers[d];
+    final known = _coin == null ? knownCashback(d, _key, _weightValue) : knownCoinCashback(d, _coin!);
+    final v = known ?? _ownDealers[d];
     _extra.text = v == null || v == 0 ? '' : plainNumber(v);
   }
 
@@ -289,7 +324,7 @@ class _MetalFormState extends State<_MetalForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _weight, _purchase, _value, _gram, _dealerName, _extra]) {
+    for (final c in [_name, _weight, _purchase, _value, _gram, _dealerName, _extra, _count]) {
       c.dispose();
     }
     super.dispose();
@@ -298,8 +333,8 @@ class _MetalFormState extends State<_MetalForm> {
   Future<void> _save() async {
     if (_saving) return;
     final s = context.read<AppState>();
-    final hasWeight = _weight.text.trim().isNotEmpty;
-    final weight = hasWeight ? Money.parse(_weight.text) : null;
+    final hasWeight = _hasWeight;
+    final weight = hasWeight ? _weightValue : null;
     final hasPurchase = _purchase.text.trim().isNotEmpty;
     final purchase = hasPurchase ? Money.parse(_purchase.text) : null;
     final known = s.metalPrices[_key]?.value;
@@ -309,7 +344,7 @@ class _MetalFormState extends State<_MetalForm> {
     final dealer = _dealer == _otherDealer ? _dealerName.text.trim() : _dealer;
     String? error;
     if (hasWeight && (weight == null || weight == 0)) {
-      error = tr('اكتب الوزن بالجرام، زي 10 أو 2.5');
+      error = _coin == null ? tr('اكتب الوزن بالجرام، زي 10 أو 2.5') : tr('اكتب عدد الجنيهات، زي 1 أو 3');
     } else if (hasPurchase && purchase == null) {
       error = tr('سعر الشراء مش رقم صحيح');
     } else if (dealer != null && dealer.isEmpty) {
@@ -326,11 +361,7 @@ class _MetalFormState extends State<_MetalForm> {
     setState(() => _saving = true);
     final currency = s.settings.currencyCode;
     final typed = _name.text.trim();
-    final name = typed.isNotEmpty
-        ? typed
-        : weight == null
-            ? assetTypeNames[widget.type]!
-            : '${assetTypeNames[widget.type]} ${tr('{0} جم', [plainNumber(weight)])}';
+    final name = typed.isNotEmpty ? typed : _autoName(widget.type, weight, _coin);
     try {
       await s.run((r) async {
         if (gram != null) await r.setManualMetalPrice(currency, _key, gram);
@@ -340,7 +371,8 @@ class _MetalFormState extends State<_MetalForm> {
           type: widget.type,
           currency: currency,
           weight: weight,
-          purity: _purity,
+          purity: _key.purity,
+          coinWeight: _coin,
           purchaseValue: purchase,
           currentValue: value!,
           dealer: dealer,
@@ -356,8 +388,8 @@ class _MetalFormState extends State<_MetalForm> {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final weight = Money.parse(_weight.text);
-    final hasWeight = _weight.text.trim().isNotEmpty;
+    final weight = _weightValue;
+    final hasWeight = _hasWeight;
     final market = s.metalPrices[_key]?.value;
     final price = market == null ? null : math.max(market + (_extraValue ?? 0), 0);
     const gap = SizedBox(height: 12);
@@ -380,26 +412,47 @@ class _MetalFormState extends State<_MetalForm> {
           children: [
             Text(assetTypeNames[widget.type]!, style: Theme.of(context).textTheme.titleLarge),
             gap,
+            if (widget.type == 'gold') ...[
+              DropdownButtonFormField<int?>(
+                initialValue: _coin,
+                decoration: InputDecoration(labelText: tr('النوع'), border: const OutlineInputBorder()),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(tr('سبيكة أو مشغولات'))),
+                  for (final e in goldCoinNames.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) => setState(() {
+                  _coin = v;
+                  _error = null;
+                  _fillExtra();
+                }),
+              ),
+              gap,
+            ],
             TextField(
               controller: _name,
               decoration: InputDecoration(
                   labelText: tr('الاسم (اختياري)'), hintText: tr('مثال: سبيكة Gold Era'), border: const OutlineInputBorder()),
             ),
             gap,
-            number(_weight, tr('الوزن بالجرام'), onChanged: _fillExtra),
-            gap,
-            DropdownButtonFormField<int>(
-              initialValue: _purity,
-              decoration: InputDecoration(labelText: tr('العيار'), border: const OutlineInputBorder()),
-              items: [
-                for (final p in {...metalPurities[widget.type]!, _purity})
-                  DropdownMenuItem(value: p, child: Text(purityLabel(p))),
-              ],
-              onChanged: (v) => setState(() {
-                _purity = v!;
-                _fillExtra();
-              }),
-            ),
+            if (_coin != null)
+              number(_count, tr('العدد'),
+                  helper: weight == null ? null : tr('عيار 21، الوزن {0} جم', [plainNumber(weight)]))
+            else ...[
+              number(_weight, tr('الوزن بالجرام'), onChanged: _fillExtra),
+              gap,
+              DropdownButtonFormField<int>(
+                initialValue: _purity,
+                decoration: InputDecoration(labelText: tr('العيار'), border: const OutlineInputBorder()),
+                items: [
+                  for (final p in {...metalPurities[widget.type]!, _purity})
+                    DropdownMenuItem(value: p, child: Text(purityLabel(p))),
+                ],
+                onChanged: (v) => setState(() {
+                  _purity = v!;
+                  _fillExtra();
+                }),
+              ),
+            ],
             gap,
             DropdownButtonFormField<String?>(
               // المفتاح يعيد بناء القايمة لما شركات المستخدم تتحمّل.

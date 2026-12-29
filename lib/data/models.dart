@@ -306,8 +306,12 @@ class Asset {
   /// الشركة أو التاجر، وفرق سعره عن السوق للجرام: كاش باك بالموجب، أو أقل من السوق بالسالب.
   final String? dealer;
   final int extraPerGram;
+
+  /// للجنيهات الذهب: وزن العملة الواحدة ×1000. null للسبايك.
+  final int? coinWeight;
+  int? get coinCount => coinWeight == null || weight == null ? null : weight! ~/ coinWeight!;
   const Asset(this.id, this.name, this.type, this.currentValue, this.purchaseValue, this.note,
-      {this.weight, this.purity, this.dealer, this.extraPerGram = 0});
+      {this.weight, this.purity, this.dealer, this.extraPerGram = 0, this.coinWeight});
 
   bool get isMetal => type == 'gold' || type == 'silver';
 
@@ -328,6 +332,7 @@ class Asset {
         purity: m['purity'] as int?,
         dealer: m['dealer'] as String?,
         extraPerGram: m['extra_per_gram'] as int,
+        coinWeight: m['coin_weight'] as int?,
       );
 }
 
