@@ -1097,6 +1097,7 @@ class FinanceRepository {
     int currentValue = 0,
     String? dealer,
     int extraPerGram = 0,
+    int? coinWeight,
   }) async {
     final values = <String, Object?>{
       'name': name,
@@ -1105,6 +1106,7 @@ class FinanceRepository {
       'purity': weight == null ? null : purity,
       'dealer': dealer,
       'extra_per_gram': weight == null ? 0 : extraPerGram,
+      'coin_weight': coinWeight,
       'purchase_value': purchaseValue,
       'current_value': currentValue,
       'updated_at': _now(),

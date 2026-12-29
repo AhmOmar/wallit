@@ -263,4 +263,64 @@ void main() {
     await pick(t, 'محل الحاج');
     expect(t.widget<TextField>(field('الكاش باك للجرام')).controller!.text, '-20');
   });
+
+  test('كاش باك الجنيهات حسب الشركة والعملة', () {
+    expect(knownCoinCashback('Gold Era', 8000), 24000);
+    expect(knownCoinCashback('Negm Eldin Gold', 2000), 40000);
+    expect(knownCoinCashback('BTC', 40000), 24000);
+    expect(knownCoinCashback('Gold Era', 40000), isNull);
+    expect(knownCoinCashback('ME Gold', 8000), isNull);
+  });
+
+  test('ترقية الإصدار 11 تحافظ على السبايك', () async {
+    final path = '${Directory.systemTemp.createTempSync().path}/v11.db';
+    final old = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(
+          version: 11,
+          onCreate: (d, _) async {
+            for (final sql in [
+              ...schemaV1, ...migrationV2, ...migrationV3, ...migrationV4, ...migrationV5, ...migrationV6, //
+              ...migrationV7, ...migrationV8, ...migrationV9, ...migrationV10, ...migrationV11,
+            ]) {
+              await d.execute(sql);
+            }
+            await AppDatabase.seed(d);
+            await d.insert('assets', {
+              'name': 'سبيكة', 'type': 'gold', 'current_value': 5000, 'weight': 10000, 'purity': 24, //
+              'dealer': 'BTC', 'extra_per_gram': 28500, 'created_at': 'x', 'updated_at': 'x',
+            });
+          },
+        ));
+    await old.close();
+    final up = await AppDatabase.open(factory: databaseFactoryFfi, path: path);
+    final a = (await FinanceRepository(up).getAssets()).single;
+    expect((a.weight, a.dealer, a.extraPerGram, a.coinWeight, a.coinCount), (10000, 'BTC', 28500, null, null));
+    await up.close();
+  });
+
+  testWidgets('إضافة 3 جنيهات ذهب من Gold Era، وتعديل العدد', (t) async {
+    await pumpScreen(t);
+    await openForm(t, 'ذهب');
+    await t.tap(find.byType(DropdownButtonFormField<int?>));
+    await t.pumpAndSettle();
+    await t.tap(find.text('جنيه ذهب').last);
+    await t.pumpAndSettle();
+    expect(field('الوزن بالجرام'), findsNothing);
+    await t.enterText(field('العدد'), '1.5');
+    await save(t);
+    expect(find.text('اكتب عدد الجنيهات، زي 1 أو 3'), findsOneWidget);
+    await t.enterText(field('العدد'), '3');
+    await pick(t, 'Gold Era');
+    await save(t);
+    var a = (await t.runAsync(repo.getAssets))!.single;
+    // 24 جم × (5610 + 24)
+    expect((a.name, a.weight, a.purity, a.coinCount, a.currentValue), ('3 × جنيه ذهب', 24000, 21, 3, 135216000));
+
+    await t.tap(find.text('3 × جنيه ذهب'));
+    await settle(t);
+    await t.enterText(field('العدد'), '2');
+    await save(t);
+    a = (await t.runAsync(repo.getAssets))!.single;
+    expect((a.name, a.coinCount, a.currentValue), ('2 × جنيه ذهب', 2, 90144000));
+  });
 }

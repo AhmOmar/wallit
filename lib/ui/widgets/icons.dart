@@ -23,6 +23,22 @@ const _assetTypeNamesAr = {
   'other': 'أخرى',
 };
 
+/// الجنيهات الذهب (عيار 21) حسب وزن العملة ×1000.
+Map<int, String> get goldCoinNames => {
+      8000: tr('جنيه ذهب'),
+      4000: tr('نصف جنيه ذهب'),
+      2000: tr('ربع جنيه ذهب'),
+      20000: tr('2.5 جنيه ذهب'),
+      40000: tr('5 جنيه ذهب'),
+      80000: tr('10 جنيه ذهب'),
+    };
+
+/// "جنيه ذهب" للواحد، و"3 × جنيه ذهب" لأكتر من واحد.
+String coinLabel(int coinWeight, int count) {
+  final name = goldCoinNames[coinWeight] ?? tr('جنيه ذهب');
+  return count == 1 ? name : '$count × $name';
+}
+
 Map<String, String> get recurrenceNames => _translated(_recurrenceNamesAr);
 
 const _recurrenceNamesAr = {
